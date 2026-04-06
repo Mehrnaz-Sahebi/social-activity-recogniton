@@ -8,10 +8,10 @@ logging.basicConfig(level=logging.INFO)
 
 class SocialCADDataLoader:
 
-    def __init__(self, frames_dir, ann_dir, reload=True):
+    def __init__(self, sequences_dir, annotations_dir, reload=True):
 
-        self.frames_dir = frames_dir
-        self.ann_dir = ann_dir
+        self.sequences_dir = sequences_dir
+        self.annotations_dir = annotations_dir
         self.reload = reload
 
         self.annotations = {}
@@ -21,7 +21,7 @@ class SocialCADDataLoader:
 
     def _load_annotations(self):
 
-        csv_path = os.path.join(self.ann_dir, "social_cad_annotations.csv")
+        csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
         all_annotations = []
         if self.reload:
             cols = [
@@ -32,12 +32,12 @@ class SocialCADDataLoader:
                 "track_id",
                 "group_id"
             ]
-            for file in os.listdir(self.ann_dir):
+            for file in os.listdir(self.annotations_dir):
                 if not file.endswith(".txt"):
                     continue
 
                 seq_id = file.split("_")[0]
-                path = os.path.join(self.ann_dir, file)
+                path = os.path.join(self.annotations_dir, file)
                 df = pd.read_csv(path, sep="\t", names=cols)
 
                 # add sequence id column
@@ -61,7 +61,7 @@ class SocialCADDataLoader:
             # save csv
             all_annotations_df.to_csv(csv_path, index=False)
 
-            logging.info("Loaded {} sequences from {}.".format(len(self.sequences), self.ann_dir))
+            logging.info("Loaded {} sequences from {}.".format(len(self.sequences), self.annotations_dir))
             logging.info("Saved all annotations in a csv in '{}'.".format(csv_path))
 
         else:
@@ -82,9 +82,9 @@ class SocialCADDataLoader:
     def load_frame(self, seq_id, frame_id):
 
         frame_path = os.path.join(
-            self.frames_dir,
-            seq_id,
-            f"{frame_id:04d}.jpg"
+            self.sequences_dir,
+            "seq" + f"{seq_id:02d}",
+            "frame" + f"{frame_id:04d}.jpg"
         )
 
         return cv2.imread(frame_path)
@@ -94,6 +94,35 @@ class SocialCADDataLoader:
         frame = self.load_frame(seq_id, frame_id)
 
         people = self.annotations[seq_id].get(frame_id, [])
-
+        if len(people) == 0:
+            logging.info("No annotations for seq {} frame {}".format(seq_id, frame_id))
         return frame, people
+
+    def load_seq(self, seq_id):
+        seq_path = os.path.join(
+            self.sequences_dir,
+            "seq" + f"{seq_id:02d}",
+        )
+        sequence = []
+        for file in os.listdir(seq_path):
+            if not file.endswith(".jpg"):
+                continue
+            frame_num = (int) (file.split(".")[0].split("e")[1])
+            frame_path = os.path.join(seq_path, file)
+            frame = cv2.imread(frame_path)
+            frame_dic = {"frame_num": frame_num, "frame": frame}
+            sequence.append(frame_dic)
+        sequence.sort(key=lambda x: x["frame_num"])
+        return sequence
+
+    def get_seq_data(self, seq_id):
+        sequence = self.load_seq(seq_id)
+        frames = []
+        frames_data = []
+        for frame_dic in sequence:
+            frames.append(frame_dic["frame"])
+            frames_data.append(self.annotations[seq_id].get(frame_dic["frame_num"], []))
+        return frames, frames_data
+
+
 
