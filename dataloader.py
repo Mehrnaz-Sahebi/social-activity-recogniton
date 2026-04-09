@@ -216,6 +216,27 @@ class SocialCADDataLoader:
             frames_data.append(self.annotations[seq_id].get(frame_dic["frame_num"], []))
         return frames, frames_data
 
+    import os
+    import re
+
+    def get_frames_paths_for_seq(self, seq_id):
+        frames_paths = []
+        seq_dir = os.path.join(self.sequences_dir, f"seq{seq_id:02d}")
+
+        for file in os.listdir(seq_dir):
+            if not file.endswith(".jpg"):
+                continue
+
+            frame_id = int(file.replace("frame", "").replace(".jpg", ""))
+            if frame_id % 10 == 1:
+                frames_paths.append(os.path.join(seq_dir, file))
+
+        frames_paths.sort(
+            key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
+        )
+
+        return frames_paths
+
     def preprocess_image(self, image):
         """
             Applies normalization and color conversion to a loaded image.
