@@ -228,8 +228,9 @@ class SocialCADDataLoader:
                 continue
 
             frame_id = int(file.replace("frame", "").replace(".jpg", ""))
-            if frame_id % 10 == 1:
+            if frame_id % 2 == 1:
                 frames_paths.append(os.path.join(seq_dir, file))
+            # frames_paths.append(os.path.join(seq_dir, file))
 
         frames_paths.sort(
             key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
@@ -291,3 +292,22 @@ class SocialCADDataLoader:
         person_annotation["group_id"] = int(person_annotation["group_id"])
 
         return person_annotation
+
+    def load_all_tracking_results(self):
+
+        csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
+
+        if not os.path.exists(csv_path):
+            print("gt not found.")
+            return None
+
+        df = pd.read_csv(csv_path)
+
+        print(f"Loaded gt: {len(df)} rows")
+
+        # Return only rows where frame % 10 == 1
+        df = df[df['frame'] % 10 == 1]
+
+        # print(f"Filtered rows (frame % 10 == 1): {len(df)} rows")
+
+        return df
