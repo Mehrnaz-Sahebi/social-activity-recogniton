@@ -4,6 +4,8 @@ from collections import defaultdict
 import cv2
 import logging
 
+from conf import cols
+
 logging.basicConfig(level=logging.INFO)
 
 
@@ -13,7 +15,7 @@ class SocialCADDataLoader:
 
         A utility class for loading Social-CAD video sequences and their associated
         per-frame annotations. Handles reading raw annotation text files, converting
-        them into a structured dictionary format, preprocessing images, and providing
+        them into a DataFrame, preprocessing images, and providing
         easy access to frame-level or sequence-level data.
 
         Parameters
@@ -29,8 +31,7 @@ class SocialCADDataLoader:
         Attributes
         ----------
         annotations : dict
-            Nested dictionary with structure:
-                annotations[seq_id][frame_id] = [list_of_person_annotation_dicts]
+            dataframe with the columns which are configured in conf.py + a column for sequence id named "sequence"
         sequences : list
             List of available sequence IDs.
     """
@@ -62,41 +63,21 @@ class SocialCADDataLoader:
         csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
         all_annotations = []
         if self.reload:
-            cols = [
-                "frame",
-                "x1", "y1", "x2", "y2",
-                "action",
-                "social_activity",
-                "track_id",
-                "group_id"
-            ]
             for file in os.listdir(self.annotations_dir):
                 if not file.endswith(".txt"):
                     continue
 
-                seq_id = file.split("_")[0]
+                seq_id = int(file.split("_")[0])
                 path = os.path.join(self.annotations_dir, file)
                 df = pd.read_csv(path, sep="\t", names=cols)
-
-                # add sequence id column
                 df["sequence"] = seq_id
-
-                # store for csv export
+                df = self.preprocess_annotation(df)
                 all_annotations.append(df)
 
-                # group annotations by frame
-                frames = defaultdict(list)
-
-                for _, row in df.iterrows():
-                    frames[row.frame].append(self.preprocess_annotation(row.to_dict()))
-
-                self.annotations[int(seq_id)] = frames
                 self.sequences.append(seq_id)
 
-            # combine all annotation files
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
 
-            # save csv
             all_annotations_df.to_csv(csv_path, index=False)
 
             logging.info("Loaded {} sequences from {}.".format(len(self.sequences), self.annotations_dir))
@@ -105,16 +86,13 @@ class SocialCADDataLoader:
         else:
             all_annotations_df = pd.read_csv(csv_path)
             for seq_id, seq_df in all_annotations_df.groupby("sequence"):
-                frames = defaultdict(list)
-                # group inside the sequence
-                for frame_id, frame_df in seq_df.groupby("frame"):
-                    # convert rows to dictionaries for easy access
-                    frames[frame_id] = frame_df.to_dict("records")
-
-                self.annotations[seq_id] = frames
                 self.sequences.append(seq_id)
-
+            print(f"Loaded gt: {len(all_annotations_df)} rows")
             logging.info("Reloaded {} sequences from {}.".format(len(self.sequences), csv_path))
+        # print(all_annotations_df.head(n=5))
+        self.annotations = all_annotations_df
+        print(all_annotations_df["sequence"])
+
 
     def load_frame(self, seq_id, frame_id):
         """
@@ -142,7 +120,7 @@ class SocialCADDataLoader:
 
     def get_frame_data(self, seq_id, frame_id):
         """
-            Returns both the preprocessed frame and annotation list for that frame.
+            Returns both the preprocessed frame and annotation df for that frame.
 
             Parameters
             ----------
@@ -152,12 +130,12 @@ class SocialCADDataLoader:
             Returns
             -------
             tuple
-                (image, list_of_annotations)
+                (image, annotations_df)
         """
 
         frame = self.load_frame(seq_id, frame_id)
 
-        people = self.annotations[seq_id].get(frame_id, [])
+        people = self.annotations[self.annotations["frame"] == frame_id]
         if len(people) == 0:
             logging.info("No annotations for seq {} frame {}".format(seq_id, frame_id))
         return frame, people
@@ -197,7 +175,7 @@ class SocialCADDataLoader:
 
     def get_seq_data(self, seq_id):
         """
-            Returns all frames + annotation lists for an entire sequence.
+            Returns all frames + annotation dfs for an entire sequence.
 
             Parameters
             ----------
@@ -206,18 +184,16 @@ class SocialCADDataLoader:
             Returns
             -------
             tuple
-                (list_of_frames, list_of_frame_annotation_lists)
+                (list_of_frames, list_of_frame_annotation_dfs)
         """
         sequence = self.load_seq(seq_id)
         frames = []
         frames_data = []
         for frame_dic in sequence:
             frames.append(frame_dic["frame"])
-            frames_data.append(self.annotations[seq_id].get(frame_dic["frame_num"], []))
+            frames_data.append(self.annotations[self.annotations["frame"] == frame_dic["frame_num"]])
         return frames, frames_data
 
-    import os
-    import re
 
     def get_frames_paths_for_seq(self, seq_id):
         frames_paths = []
@@ -228,9 +204,8 @@ class SocialCADDataLoader:
                 continue
 
             frame_id = int(file.replace("frame", "").replace(".jpg", ""))
-            if frame_id % 2 == 1:
+            if frame_id % 10 == 1:
                 frames_paths.append(os.path.join(seq_dir, file))
-            # frames_paths.append(os.path.join(seq_dir, file))
 
         frames_paths.sort(
             key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
@@ -266,48 +241,34 @@ class SocialCADDataLoader:
         image = (image - mean) / std
         return image
 
-    def preprocess_annotation(self, person_annotation):
+    def preprocess_annotation(self, df):
         """
-            Converts annotation values into consistent numerical types.
+        Converts annotation columns into consistent numerical types.
 
-            Parameters
-            ----------
-            person_annotation : dict
-                Raw annotation row read from DataFrame.
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            Raw annotations.
 
-            Returns
-            -------
-            dict
-                Cleaned and typed annotation dictionary.
+        Returns
+        -------
+        pandas.DataFrame
+            Cleaned and typed annotation DataFrame.
         """
-        person_annotation["frame"] = int(person_annotation["frame"])
-        person_annotation["x1"] = float(person_annotation["x1"])
-        person_annotation["y1"] = float(person_annotation["y1"])
-        person_annotation["x2"] = float(person_annotation["x2"])
-        person_annotation["y2"] = float(person_annotation["y2"])
 
-        person_annotation["action"] = int(person_annotation["action"])
-        person_annotation["social_activity"] = int(person_annotation["social_activity"])
-        person_annotation["track_id"] = int(person_annotation["track_id"])
-        person_annotation["group_id"] = int(person_annotation["group_id"])
+        df = df.copy()
 
-        return person_annotation
-
-    def load_all_tracking_results(self):
-
-        csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
-
-        if not os.path.exists(csv_path):
-            print("gt not found.")
-            return None
-
-        df = pd.read_csv(csv_path)
-
-        print(f"Loaded gt: {len(df)} rows")
-
-        # Return only rows where frame % 10 == 1
-        df = df[df['frame'] % 10 == 1]
-
-        # print(f"Filtered rows (frame % 10 == 1): {len(df)} rows")
+        df = df.astype({
+            "frame": "int64",
+            "x1": "float64",
+            "y1": "float64",
+            "x2": "float64",
+            "y2": "float64",
+            "action": "int64",
+            "social_activity": "int64",
+            "track_id": "int64",
+            "group_id": "int64",
+            "sequence": "int64",
+        })
 
         return df
