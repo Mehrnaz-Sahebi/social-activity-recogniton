@@ -87,11 +87,10 @@ class SocialCADDataLoader:
             all_annotations_df = pd.read_csv(csv_path)
             for seq_id, seq_df in all_annotations_df.groupby("sequence"):
                 self.sequences.append(seq_id)
-            print(f"Loaded gt: {len(all_annotations_df)} rows")
+            print(f"Loaded ground truth: {len(all_annotations_df)} rows")
             logging.info("Reloaded {} sequences from {}.".format(len(self.sequences), csv_path))
         # print(all_annotations_df.head(n=5))
         self.annotations = all_annotations_df
-        print(all_annotations_df["sequence"])
 
 
     def load_frame(self, seq_id, frame_id):

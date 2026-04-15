@@ -1,9 +1,10 @@
+#TODO a huge ass mess. the logic is fine but needs serious refactoring.
+
 import cv2
 import numpy as np
 import os
 
 from dataloader import SocialCADDataLoader
-
 
 class Visualizer:
 

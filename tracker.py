@@ -1,3 +1,5 @@
+#TODO look it really is not doing good ig? maybe it is. you need to spend time and see what is happening. maybe search on github.
+
 import os
 import pandas as pd
 from ultralytics import YOLO
