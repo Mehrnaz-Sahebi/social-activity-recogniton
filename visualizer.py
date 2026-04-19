@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import os
 
-from dataloader import SocialCADDataLoader
+from datareader import SocialCADDataReader
 
 class Visualizer:
 

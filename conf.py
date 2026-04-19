@@ -7,3 +7,10 @@ cols = [
                 "track_id",
                 "group_id"
             ]
+
+
+# dataloader config
+BATCH_SIZE = 2
+SHUFFLE = True
+NUM_WORKERS = 4
+PIN_MEMORY = True
