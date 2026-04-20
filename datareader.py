@@ -209,7 +209,7 @@ class SocialCADDataReader:
         frames_paths.sort(
             key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
         )
-
+        print(f"Frame paths for seq {seq_id}: {len(frames_paths)} were found.")
         return frames_paths
 
     def preprocess_image(self, image):
