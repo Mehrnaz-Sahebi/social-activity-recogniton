@@ -1,0 +1,106 @@
+import os
+
+import torch
+from tqdm import tqdm
+
+import conf
+import paths
+from I3D_feature_extractor import I3DFeatureExtractor
+from datahelper import DataHelper
+from social_cad_dataset import SocialCADDataset
+import torchvision.transforms as T
+from torch.utils.data import DataLoader
+
+
+print("\n=== STARTING PERSON ACTIVITY RECOGNITION PIPELINE ===")
+print(f"Sequences dir: {paths.SEQUENCES_DIR}")
+print(f"Annotations:   {paths.SOCIAL_CAD_ANNOTATIONS_DIR}")
+print(f"Batch size:     {conf.BATCH_SIZE}")
+print(f"Num workers:    {conf.NUM_WORKERS}")
+print(f"Pin memory:     {conf.PIN_MEMORY}")
+print("----------------------------------------------------\n")
+
+compute_i3d_outpute = True
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Using device: {device}")
+
+datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=False)
+
+i3d_transform = T.Compose([
+    T.Resize(256),
+    T.CenterCrop(224),
+    T.ToTensor(),
+    T.Normalize(mean=[0.45]*3, std=[0.225]*3)
+])
+
+original_dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=32, transform=i3d_transform)
+
+print(f"Dataset loaded: {len(original_dataset)} sequences available.")
+print("Sample annotation keys:", original_dataset[0].keys())
+print("----------------------------------------------------\n")
+
+def collate_fn(batch):
+    return {
+        "sequence_id": [b["sequence_id"] for b in batch],
+        "frames": torch.stack([b["frames"] for b in batch]),
+        "annotations": [b["annotations"] for b in batch],
+    }
+
+original_dataloader = DataLoader(
+    original_dataset,
+    batch_size=conf.BATCH_SIZE,
+    shuffle=conf.SHUFFLE,
+    num_workers=conf.NUM_WORKERS,
+    pin_memory=conf.PIN_MEMORY,
+    collate_fn=collate_fn,
+)
+
+print("Dataloader created.")
+
+if compute_i3d_outpute:
+    i3d_feature_extractor = I3DFeatureExtractor().to(device)
+    print("Beginning I3D feature extraction...\n")
+    with torch.no_grad():
+        for batch_idx, batch in enumerate(tqdm(original_dataloader, desc="Processing batches")):
+
+            print(f"\n>>> Processing batch {batch_idx}")
+            print(f"Batch sequence IDs: {batch['sequence_id']}")
+            print(f"Frames batch tensor shape: {batch['frames'].shape}")
+
+            frames = batch["frames"].to(device)  # [B, 3, T, H, W]
+
+            current_4f, current_5c, center_frame = i3d_feature_extractor(frames)
+
+            print(f"Extracted features: 4f={current_4f.shape}, 5c={current_5c.shape}")
+            print(f"Center frame index: {center_frame}")
+
+            annotations = batch["annotations"]
+            seq_ids = batch["sequence_id"]
+
+            for i in range(frames.shape[0]):
+
+                seq_id = seq_ids[i]
+                seq_dir = os.path.join(paths.I3D_OUTPUT_DIR, f"seq{seq_id:02d}")
+                os.makedirs(seq_dir, exist_ok=True)
+
+                center_frame_id = annotations[i][center_frame]["frame_id"]
+
+                f4_path = os.path.join(seq_dir, f"4f_{center_frame_id:04d}.pth")
+                f5_path = os.path.join(seq_dir, f"5c_{center_frame_id:04d}.pth")
+
+                torch.save(current_4f[i].cpu(), f4_path)
+                torch.save(current_5c[i].cpu(), f5_path)
+
+                # print("4f mean", current_4f.mean().item())
+                # print("4f std", current_4f.std().item())
+                # print("5c mean", current_5c.mean().item())
+                # print("5c std", current_5c.std().item())
+
+                print(f"Saved features for sequence {seq_id}:")
+                print(f"   4f -> {f4_path}")
+                print(f"   5c -> {f5_path}")
+    print("\n=== FEATURE EXTRACTION COMPLETE ===\n")
+
+roi_align_transform = T.Compose([])
+original_dataset = SocialCADDataset(datahelper, mode="full", transform=roi_align_transform)

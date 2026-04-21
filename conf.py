@@ -9,7 +9,7 @@ cols = [
             ]
 
 
-# dataloader config
+# original_dataloader config
 BATCH_SIZE = 2
 SHUFFLE = True
 NUM_WORKERS = 4

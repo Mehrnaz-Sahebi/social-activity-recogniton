@@ -9,9 +9,9 @@ from conf import cols
 logging.basicConfig(level=logging.INFO)
 
 
-class SocialCADDataReader:
+class DataHelper:
     """
-        SocialCADDataReader
+        DataHelper
 
         A utility class for reading Social-CAD video sequences and their associated
         per-frame annotations. Handles reading raw annotation text files, converting
