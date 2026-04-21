@@ -6,12 +6,12 @@ import cv2
 from PIL import Image
 import numpy as np
 
-from datareader import SocialCADDataReader
+from datahelper import DataHelper
 
 
 class SocialCADDataset(Dataset):
     def __init__(self,
-                 reader: SocialCADDataReader,
+                 reader: DataHelper,
                  mode: str = "fixed",
                  num_frames: int = 32,
                  transform=None):
