@@ -4,6 +4,7 @@ from collections import defaultdict
 import cv2
 import logging
 
+import paths
 from conf import cols
 
 logging.basicConfig(level=logging.INFO)
@@ -211,6 +212,9 @@ class DataHelper:
         )
         print(f"Frame paths for seq {seq_id}: {len(frames_paths)} were found.")
         return frames_paths
+
+    def get_detection_predictions(self):
+        return pd.read_csv(os.path.join(paths.PREDICTIONS_DIR, "fake_tracking_results.csv"))
 
     def preprocess_image(self, image):
         """

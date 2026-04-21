@@ -39,10 +39,10 @@ class PersonFeatureExtractor(nn.Module):
         )
         self.cross_norm = nn.LayerNorm(feat4_dim)
 
-    def forward(self, f4, f5, boxes):
+    def forward(self, f4, c5, boxes):
         """
         f4: [1024,14,14]
-        f5: [2048,16,7,7]
+        c5: [2048,16,7,7]
         boxes: [N_persons,4]
         """
         # --------------------------------------------------------------
@@ -78,8 +78,8 @@ class PersonFeatureExtractor(nn.Module):
         # --------------------------------------------------------------
         # 3. Prepare global 5c temporal context vector
         # --------------------------------------------------------------
-        # f5: [2048,16,7,7] → flatten
-        g = f5.flatten().unsqueeze(0)                   # [1, 2048*16*7*7]
+        # c5: [2048,16,7,7] → flatten
+        g = c5.flatten().unsqueeze(0)                   # [1, 2048*16*7*7]
         g = self.context_proj(g)                        # [1,1024]
 
         # Repeat for each person
@@ -89,14 +89,14 @@ class PersonFeatureExtractor(nn.Module):
         # 4. Cross‑attention: person queries attend to global 5c
         # --------------------------------------------------------------
         # Make them sequence length=1 tokens: [N,1,1024]
-        q = person_feats.unsqueeze(1)
-        k = global_context.unsqueeze(1)
-        v = global_context.unsqueeze(1)
-
-        updated,_ = self.cross_attn(q, k, v)            # [N,1,1024]
-
-        updated = self.cross_norm(person_feats + updated.squeeze(1))  # [N,1024]
-
+        # q = person_feats.unsqueeze(1)
+        # k = global_context.unsqueeze(1)
+        # v = global_context.unsqueeze(1)
+        #
+        # updated,_ = self.cross_attn(q, k, v)            # [N,1,1024]
+        #
+        # updated = self.cross_norm(person_feats + updated.squeeze(1))  # [N,1024]
+        updated = global_context
         # --------------------------------------------------------------
         # 5. Output fused person features
         # --------------------------------------------------------------

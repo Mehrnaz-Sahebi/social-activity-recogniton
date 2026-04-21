@@ -1,3 +1,5 @@
+
+# dataset information
 sequences_count = 44
 cols = [
                 "frame",
@@ -7,10 +9,16 @@ cols = [
                 "track_id",
                 "group_id"
             ]
+NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
 
+# individual activity recognition
 
-# original_dataloader config
+compute_i3d_output = True
+
+## original_dataloader config
 BATCH_SIZE = 2
 SHUFFLE = True
 NUM_WORKERS = 4
 PIN_MEMORY = True
+NUM_EPOCHS = 10
+#

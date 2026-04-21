@@ -1,7 +1,10 @@
 import torch.nn as nn
 
+from conf import NUM_INDIVIDUAL_ACTIVITY_CLASSES
+
+
 class PersonClassifier(nn.Module):
-    def __init__(self, input_dim=1024, num_classes=NUM_CLASSES):
+    def __init__(self, input_dim=1024, num_classes=NUM_INDIVIDUAL_ACTIVITY_CLASSES):
         super().__init__()
         self.mlp = nn.Sequential(
             nn.Linear(input_dim, 512),

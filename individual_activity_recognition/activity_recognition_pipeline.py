@@ -1,4 +1,5 @@
 import os
+from collections import deque
 
 import torch
 from tqdm import tqdm
@@ -7,6 +8,8 @@ import conf
 import paths
 from I3D_feature_extractor import I3DFeatureExtractor
 from datahelper import DataHelper
+from individual_activity_recognition.I3D_feature_dataset import I3DFeatureDataset
+from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
 from social_cad_dataset import SocialCADDataset
 import torchvision.transforms as T
 from torch.utils.data import DataLoader
@@ -20,7 +23,6 @@ print(f"Num workers:    {conf.NUM_WORKERS}")
 print(f"Pin memory:     {conf.PIN_MEMORY}")
 print("----------------------------------------------------\n")
 
-compute_i3d_outpute = True
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Using device: {device}")
@@ -58,7 +60,7 @@ original_dataloader = DataLoader(
 
 print("Dataloader created.")
 
-if compute_i3d_outpute:
+if conf.compute_i3d_output:
     i3d_feature_extractor = I3DFeatureExtractor().to(device)
     print("Beginning I3D feature extraction...\n")
     with torch.no_grad():
@@ -102,5 +104,36 @@ if compute_i3d_outpute:
                 print(f"   5c -> {f5_path}")
     print("\n=== FEATURE EXTRACTION COMPLETE ===\n")
 
-roi_align_transform = T.Compose([])
-original_dataset = SocialCADDataset(datahelper, mode="full", transform=roi_align_transform)
+all_ids = list(range(len(datahelper.sequences)))
+train_ids = all_ids[:80]
+test_ids  = all_ids[80:]
+train_dataset = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=train_ids)
+test_dataset  = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=test_ids)
+train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True)
+test_loader  = DataLoader(test_dataset, batch_size=1, shuffle=False)
+print("Training data loaded.")
+print("Testing data loaded.")
+
+model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
+optim = torch.optim.Adam(model.parameters(), lr=1e-4)
+criterion = torch.nn.CrossEntropyLoss()
+loss = None
+for epoch in range (conf.NUM_EPOCHS):
+    model.train()
+    for batch in train_loader:
+        seq_id = batch["seq_id"]
+        f4 = batch["f4"].to(device)
+        c5 = batch["c5"].to(device)
+        boxes = batch["boxes"].to(device)
+        labels = batch["labels"].to(device) # [N_persons]
+
+        logits = model(f4, c5, boxes)
+
+        loss = criterion(logits, labels)
+
+        optim.zero_grad()
+        loss.backward()
+        optim.step()
+    print("epoch", epoch, "loss", loss.item())
+
+
