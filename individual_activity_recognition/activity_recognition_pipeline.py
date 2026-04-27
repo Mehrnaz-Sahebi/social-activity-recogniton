@@ -124,9 +124,9 @@ def collate_i3d(batch):
         "boxes": boxes,
         "labels": labels
     }
-all_ids = list(range(len(datahelper.sequences)))
-train_ids = all_ids[:80]
-test_ids  = all_ids[80:]
+all_ids = [i + 1 for i in range(len(datahelper.sequences))]
+train_ids = all_ids[:35]
+test_ids  = all_ids[35:]
 train_dataset = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=train_ids)
 test_dataset  = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=test_ids)
 train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True, collate_fn=collate_i3d)
@@ -137,24 +137,79 @@ print("Testing data loaded.")
 model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
 optim = torch.optim.Adam(model.parameters(), lr=1e-4)
 criterion = torch.nn.CrossEntropyLoss()
-loss = None
-for epoch in range (conf.NUM_EPOCHS):
+
+for epoch in range(conf.NUM_EPOCHS):
+
+    # ----- TRAIN -----
     model.train()
+    total_correct = 0
+    total_samples = 0
+    total_loss = 0.0     # FIX 1: ensure it's float
+
     for batch in train_loader:
-        seq_id = batch["seq_id"]
         f4 = batch["f4"].to(device)
         c5 = batch["c5"].to(device)
         boxes = [b.to(device) for b in batch["boxes"]]
         labels = [l.to(device) for l in batch["labels"]]
+
+        # Combine into (N,) tensor
         labels = torch.cat(labels, dim=0)
+        labels = labels - 1
 
         logits = model(f4, c5, boxes)
 
         loss = criterion(logits, labels)
 
+        preds = torch.argmax(logits, dim=1)
+
+        # Stats
+        total_correct += (preds == labels).sum().item()
+        total_samples += labels.size(0)
+        total_loss += loss.item()
+
         optim.zero_grad()
         loss.backward()
         optim.step()
-    print("epoch", epoch, "loss", loss.item())
 
+    train_acc = total_correct / total_samples
+    train_loss = total_loss / len(train_loader)
 
+    # ----- TEST -----
+    model.eval()
+
+    test_correct = 0
+    test_total = 0
+    test_loss_total = 0.0  # FIX 1
+
+    with torch.no_grad():
+        for batch in test_loader:
+            f4 = batch["f4"].to(device)
+            c5 = batch["c5"].to(device)
+            boxes = [b.to(device) for b in batch["boxes"]]
+            labels = [l.to(device) for l in batch["labels"]]
+
+            labels = torch.cat(labels, dim=0)
+            labels = labels - 1
+
+            logits = model(f4, c5, boxes)
+
+            loss = criterion(logits, labels)
+
+            preds = torch.argmax(logits, dim=1)
+
+            test_correct += (preds == labels).sum().item()
+            test_total += labels.size(0)
+            test_loss_total += loss.item()
+
+    # FIX 2: protect against division by zero
+    if test_total > 0:
+        test_acc = test_correct / test_total
+    else:
+        test_acc = 0.0
+        print("WARNING: test_total == 0 (empty test set)")
+
+    test_loss = test_loss_total / len(test_loader)
+
+    print(f"Epoch {epoch}")
+    print(f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f}")
+    print(f"Test  Loss: {test_loss:.4f} | Test  Acc: {test_acc:.4f}")

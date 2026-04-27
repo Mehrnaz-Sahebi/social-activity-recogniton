@@ -9,7 +9,7 @@ cols = [
                 "track_id",
                 "group_id"
             ]
-NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
+NUM_INDIVIDUAL_ACTIVITY_CLASSES = 6
 
 # individual activity recognition
 
@@ -20,5 +20,5 @@ BATCH_SIZE = 2
 SHUFFLE = True
 NUM_WORKERS = 4
 PIN_MEMORY = True
-NUM_EPOCHS = 10
+NUM_EPOCHS = 30
 #
