@@ -1,13 +1,18 @@
 import torch
 import os
-
+# a class which provides the dataset for training the model for individual activity recognition
+# what it does is that in addition to the data itself it also loads the features extracted from the I3D layers
 class I3DFeatureDataset(torch.utils.data.Dataset):
     def __init__(self, datahelper, feature_dir, transform=None, split_ids=None):
+        # a datahelper instance
         self.datahelper = datahelper
+        # where the extracted features are saved
         self.feature_dir = feature_dir
+        # the transforms that are needed to be done on the retrieved data
+        # it is not used for now and may be unnecessary at all
         self.transform = transform
 
-        # Use only given sequences
+        # Use only given sequences, why? because we are using some sequences for training and other for test
         self.seq_ids = split_ids
 
     def __len__(self):
@@ -28,7 +33,7 @@ class I3DFeatureDataset(torch.utils.data.Dataset):
 
         # Load annotations from your datahelper (one frame — center frame)
         frame_id = int(f4_path.split("_")[1].split(".")[0])
-        # labels come from the annotations
+        # labels for individual actions come from the annotations
         ann = self.datahelper.annotations[
             (self.datahelper.annotations["frame"] == frame_id) &
             (self.datahelper.annotations["sequence"] == seq_id)

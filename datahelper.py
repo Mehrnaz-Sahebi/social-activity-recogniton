@@ -214,7 +214,7 @@ class DataHelper:
         return frames_paths
 
     def get_detection_predictions(self):
-        return pd.read_csv(os.path.join(paths.PREDICTIONS_DIR, "fake_tracking_results.csv"))
+        return pd.read_csv(os.path.join(paths.RESULTS_DIR, "fake_tracking_results.csv"))
 
     def preprocess_image(self, image):
         """

@@ -2,7 +2,7 @@ import torch.nn as nn
 from individual_activity_recognition.individual_activity_classifier import PersonClassifier
 from individual_activity_recognition.person_level_feature_extractor import PersonFeatureExtractor
 
-
+# a class which puts the person level feature extractor and the classifier together
 class IndividualActivityRecognitionModel(nn.Module):
     def __init__(self, num_classes):
         super().__init__()

@@ -104,13 +104,33 @@ if conf.compute_i3d_output:
                 print(f"   5c -> {f5_path}")
     print("\n=== FEATURE EXTRACTION COMPLETE ===\n")
 
+def collate_i3d(batch):
+    # Batch is a list of items returned by __getitem__
+
+    seq_ids = [item["seq_id"] for item in batch]
+
+    # Stack fixed-size tensors
+    f4 = torch.stack([item["f4"] for item in batch])     # [B, 1024,14,14]
+    c5 = torch.stack([item["c5"] for item in batch])     # [B, 2048,7,7]
+
+    # Keep variable-sized stuff as lists (not stacked)
+    boxes = [item["boxes"] for item in batch]
+    labels = [item["labels"] for item in batch]
+
+    return {
+        "seq_id": seq_ids,
+        "f4": f4,
+        "c5": c5,
+        "boxes": boxes,
+        "labels": labels
+    }
 all_ids = list(range(len(datahelper.sequences)))
 train_ids = all_ids[:80]
 test_ids  = all_ids[80:]
 train_dataset = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=train_ids)
 test_dataset  = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=test_ids)
-train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True)
-test_loader  = DataLoader(test_dataset, batch_size=1, shuffle=False)
+train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True, collate_fn=collate_i3d)
+test_loader  = DataLoader(test_dataset, batch_size=1, shuffle=False, collate_fn=collate_i3d)
 print("Training data loaded.")
 print("Testing data loaded.")
 
@@ -124,8 +144,9 @@ for epoch in range (conf.NUM_EPOCHS):
         seq_id = batch["seq_id"]
         f4 = batch["f4"].to(device)
         c5 = batch["c5"].to(device)
-        boxes = batch["boxes"].to(device)
-        labels = batch["labels"].to(device) # [N_persons]
+        boxes = [b.to(device) for b in batch["boxes"]]
+        labels = [l.to(device) for l in batch["labels"]]
+        labels = torch.cat(labels, dim=0)
 
         logits = model(f4, c5, boxes)
 

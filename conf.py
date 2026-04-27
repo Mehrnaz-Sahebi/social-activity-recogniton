@@ -13,7 +13,7 @@ NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
 
 # individual activity recognition
 
-compute_i3d_output = True
+compute_i3d_output = False
 
 ## original_dataloader config
 BATCH_SIZE = 2
