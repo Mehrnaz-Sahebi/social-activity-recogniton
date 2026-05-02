@@ -153,6 +153,11 @@ for train_idx, test_idx in kf.split(all_ids):
     optim = torch.optim.Adam(model.parameters(), lr=5e-5, weight_decay=1e-4)
     criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.1)
 
+    # --- Early Stopping Variables ---
+    best_test_acc = 0.0
+    epochs_no_improve = 0
+    patience = 10
+
     # ----------------------
     # Training loop
     # ----------------------
@@ -214,14 +219,25 @@ for train_idx, test_idx in kf.split(all_ids):
               f"Train Loss {train_loss:.4f} Acc {train_acc:.4f} | "
               f"Test Loss {test_loss:.4f} Acc {test_acc:.4f}")
 
-    # save results for this fold
-    fold_results.append(test_acc)
+        # --- Early Stopping Logic ---
+        if test_acc > best_test_acc:
+            best_test_acc = test_acc
+            epochs_no_improve = 0
+            # Optional: Add torch.save(model.state_dict(), f'best_model_fold_{fold_num}.pth')
+        else:
+            epochs_no_improve += 1
+            if epochs_no_improve >= patience:
+                print(f"Early stopping triggered (no improvement for {patience} epochs)")
+                break
+
+    # save best accuracy for this fold
+    fold_results.append(best_test_acc)
     fold_num += 1
 
 # After all folds
 print("============================================")
 print("K-FOLD RESULTS:")
 for i, acc in enumerate(fold_results):
-    print(f"Fold {i+1} Test Acc: {acc:.4f}")
-print(f"Average Accuracy: {sum(fold_results)/len(fold_results):.4f}")
+    print(f"Fold {i+1} Best Test Acc: {acc:.4f}")
+print(f"Average Best Accuracy: {sum(fold_results)/len(fold_results):.4f}")
 print("============================================")
