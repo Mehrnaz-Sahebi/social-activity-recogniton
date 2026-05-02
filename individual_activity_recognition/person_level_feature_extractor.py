@@ -129,17 +129,6 @@ class PersonFeatureExtractor(nn.Module):
         batch_indices = rois[:, 0].long()
         g_expanded = global_ctx[batch_indices]  # [people,1024]
 
-
-        # ==============================================================
-        # (4) Cross‑attention: person_feats query, global ctx key/value
-        # ==============================================================
-        # q = person_feats.unsqueeze(1)    # [people,1,1024]
-        # k = g_expanded.unsqueeze(1)      # [people,1,1024]
-        # v = g_expanded.unsqueeze(1)
-        #
-        # updated, _ = self.cross_attn(q, k, v)   # [people,1,1024]
-        # updated = self.cross_norm(person_feats + updated.squeeze(1))
-
         # ==============================================================
         # (5) Output fused person features
         # ==============================================================
