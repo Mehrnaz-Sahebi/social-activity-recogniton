@@ -13,6 +13,7 @@ from individual_activity_recognition.individual_activity_recognition_model impor
 from social_cad_dataset import SocialCADDataset
 import torchvision.transforms as T
 from torch.utils.data import DataLoader
+from sklearn.model_selection import KFold
 
 
 print("\n=== STARTING PERSON ACTIVITY RECOGNITION PIPELINE ===")
@@ -124,92 +125,103 @@ def collate_i3d(batch):
         "boxes": boxes,
         "labels": labels
     }
+
 all_ids = [i + 1 for i in range(len(datahelper.sequences))]
-train_ids = all_ids[:35]
-test_ids  = all_ids[35:]
-train_dataset = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=train_ids)
-test_dataset  = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=test_ids)
-train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True, collate_fn=collate_i3d)
-test_loader  = DataLoader(test_dataset, batch_size=1, shuffle=False, collate_fn=collate_i3d)
-print("Training data loaded.")
-print("Testing data loaded.")
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
 
-model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
-optim = torch.optim.Adam(model.parameters(), lr=1e-4)
-criterion = torch.nn.CrossEntropyLoss()
+fold_num = 1
+fold_results = []
 
-for epoch in range(conf.NUM_EPOCHS):
+for train_idx, test_idx in kf.split(all_ids):
 
-    # ----- TRAIN -----
-    model.train()
-    total_correct = 0
-    total_samples = 0
-    total_loss = 0.0     # FIX 1: ensure it's float
+    print("=" * 60)
+    print(f"Fold {fold_num}:")
+    print("Train IDs:", [all_ids[i] for i in train_idx])
+    print("Test  IDs:", [all_ids[i] for i in test_idx])
+    print("=" * 60)
 
-    for batch in train_loader:
-        f4 = batch["f4"].to(device)
-        c5 = batch["c5"].to(device)
-        boxes = [b.to(device) for b in batch["boxes"]]
-        labels = [l.to(device) for l in batch["labels"]]
+    train_ids = [all_ids[i] for i in train_idx]
+    test_ids  = [all_ids[i] for i in test_idx]
 
-        # Combine into (N,) tensor
-        labels = torch.cat(labels, dim=0)
-        labels = labels - 1
+    train_dataset = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=train_ids)
+    test_dataset  = I3DFeatureDataset(datahelper, paths.I3D_OUTPUT_DIR, split_ids=test_ids)
 
-        logits = model(f4, c5, boxes)
+    train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True, collate_fn=collate_i3d)
+    test_loader  = DataLoader(test_dataset, batch_size=1, shuffle=False, collate_fn=collate_i3d)
 
-        loss = criterion(logits, labels)
+    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
+    optim = torch.optim.Adam(model.parameters(), lr=5e-5, weight_decay=1e-4)
+    criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.1)
 
-        preds = torch.argmax(logits, dim=1)
+    # ----------------------
+    # Training loop
+    # ----------------------
+    for epoch in range(conf.NUM_EPOCHS):
 
-        # Stats
-        total_correct += (preds == labels).sum().item()
-        total_samples += labels.size(0)
-        total_loss += loss.item()
+        # ---------------- TRAIN -----------------
+        model.train()
+        total_correct = 0
+        total_samples = 0
+        total_loss = 0.0
 
-        optim.zero_grad()
-        loss.backward()
-        optim.step()
-
-    train_acc = total_correct / total_samples
-    train_loss = total_loss / len(train_loader)
-
-    # ----- TEST -----
-    model.eval()
-
-    test_correct = 0
-    test_total = 0
-    test_loss_total = 0.0  # FIX 1
-
-    with torch.no_grad():
-        for batch in test_loader:
+        for batch in train_loader:
             f4 = batch["f4"].to(device)
             c5 = batch["c5"].to(device)
             boxes = [b.to(device) for b in batch["boxes"]]
-            labels = [l.to(device) for l in batch["labels"]]
-
-            labels = torch.cat(labels, dim=0)
-            labels = labels - 1
+            labels = torch.cat([l.to(device) for l in batch["labels"]], dim=0) - 1
 
             logits = model(f4, c5, boxes)
-
             loss = criterion(logits, labels)
 
             preds = torch.argmax(logits, dim=1)
+            total_correct += (preds == labels).sum().item()
+            total_samples += labels.size(0)
+            total_loss += loss.item()
 
-            test_correct += (preds == labels).sum().item()
-            test_total += labels.size(0)
-            test_loss_total += loss.item()
+            optim.zero_grad()
+            loss.backward()
+            optim.step()
 
-    # FIX 2: protect against division by zero
-    if test_total > 0:
-        test_acc = test_correct / test_total
-    else:
-        test_acc = 0.0
-        print("WARNING: test_total == 0 (empty test set)")
+        train_acc = total_correct / total_samples
+        train_loss = total_loss / len(train_loader)
 
-    test_loss = test_loss_total / len(test_loader)
+        # ---------------- TEST ----------------
+        model.eval()
+        test_correct = 0
+        test_total = 0
+        test_loss_total = 0.0
 
-    print(f"Epoch {epoch}")
-    print(f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f}")
-    print(f"Test  Loss: {test_loss:.4f} | Test  Acc: {test_acc:.4f}")
+        with torch.no_grad():
+            for batch in test_loader:
+                f4 = batch["f4"].to(device)
+                c5 = batch["c5"].to(device)
+                boxes = [b.to(device) for b in batch["boxes"]]
+                labels = torch.cat([l.to(device) for l in batch["labels"]], dim=0) - 1
+
+                logits = model(f4, c5, boxes)
+                loss = criterion(logits, labels)
+
+                preds = torch.argmax(logits, dim=1)
+
+                test_correct += (preds == labels).sum().item()
+                test_total += labels.size(0)
+                test_loss_total += loss.item()
+
+        test_acc = test_correct / test_total if test_total > 0 else 0.0
+        test_loss = test_loss_total / len(test_loader)
+
+        print(f"[Fold {fold_num} | Epoch {epoch}] "
+              f"Train Loss {train_loss:.4f} Acc {train_acc:.4f} | "
+              f"Test Loss {test_loss:.4f} Acc {test_acc:.4f}")
+
+    # save results for this fold
+    fold_results.append(test_acc)
+    fold_num += 1
+
+# After all folds
+print("============================================")
+print("K-FOLD RESULTS:")
+for i, acc in enumerate(fold_results):
+    print(f"Fold {i+1} Test Acc: {acc:.4f}")
+print(f"Average Accuracy: {sum(fold_results)/len(fold_results):.4f}")
+print("============================================")

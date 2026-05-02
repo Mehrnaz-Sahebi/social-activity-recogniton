@@ -4,7 +4,7 @@ from torchvision.ops import roi_align
 
 
 class PersonFeatureExtractor(nn.Module):
-    def __init__(self, roi_size=5, feat4_dim=1024, feat5_dim=2048, heads=8):
+    def __init__(self, roi_size=5, feat4_dim=1024, feat5_dim=2048, heads=4, dropout=0.4):
         super().__init__()
 
         self.roi_size = roi_size
@@ -21,10 +21,14 @@ class PersonFeatureExtractor(nn.Module):
         )
         self.norm1 = nn.LayerNorm(feat4_dim)
         self.norm2 = nn.LayerNorm(feat4_dim)
+        self.dropout = nn.Dropout(dropout)  # <<<<<<<<<<<<<< Added here!
+
         self.mlp = nn.Sequential(
             nn.Linear(feat4_dim, feat4_dim * 2),
             nn.GELU(),
+            nn.Dropout(dropout),              # <<<<<<<<<<<< After activation
             nn.Linear(feat4_dim * 2, feat4_dim),
+            nn.Dropout(dropout),              # <<<<<<<<<<<< After output
         )
 
         # ------------------------------------------------------------
@@ -33,7 +37,9 @@ class PersonFeatureExtractor(nn.Module):
         self.context_proj = nn.Sequential(
             nn.Linear(feat5_dim, feat4_dim),
             nn.GELU(),
+            nn.Dropout(dropout),              # <<<<<<<<<<< Add dropout here
             nn.Linear(feat4_dim, feat4_dim),
+            nn.Dropout(dropout),              # <<<<<<<<<<< Add dropout here
         )
 
         # ------------------------------------------------------------
@@ -104,6 +110,8 @@ class PersonFeatureExtractor(nn.Module):
 
         mlp_out = self.mlp(x)
         tokens_out = self.norm2(x + mlp_out)
+
+        tokens_out = self.dropout(tokens_out)           # <<<<<<< Regularize tokens
 
         # Pool all tokens → person feature
         person_feats = tokens_out.mean(dim=1)  # [people,1024]
