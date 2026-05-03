@@ -127,7 +127,7 @@ def collate_i3d(batch):
     }
 
 all_ids = [i + 1 for i in range(len(datahelper.sequences))]
-kf = KFold(n_splits=5, shuffle=True, random_state=42)
+kf = KFold(n_splits=5, shuffle=True, random_state=45)
 
 fold_num = 1
 fold_results = []
