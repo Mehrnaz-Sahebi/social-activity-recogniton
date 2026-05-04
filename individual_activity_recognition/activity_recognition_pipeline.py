@@ -37,7 +37,7 @@ i3d_transform = T.Compose([
     T.Normalize(mean=[0.45]*3, std=[0.225]*3)
 ])
 
-original_dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=32, transform=i3d_transform)
+original_dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=17, transform=i3d_transform)
 
 print(f"Dataset loaded: {len(original_dataset)} sequences available.")
 print("Sample annotation keys:", original_dataset[0].keys())
@@ -174,7 +174,7 @@ for train_idx, test_idx in kf.split(all_ids):
     # --- Early Stopping Variables ---
     best_test_acc = 0.0
     epochs_no_improve = 0
-    patience = 20
+    patience = 10
 
     # ----------------------
     # Training loop

@@ -13,7 +13,7 @@ class SocialCADDataset(Dataset):
     def __init__(self,
                  reader: DataHelper,
                  mode: str = "fixed",
-                 num_frames: int = 32,
+                 num_frames: int = 16,
                  transform=None):
         self.reader = reader
         self.mode = mode
@@ -27,16 +27,14 @@ class SocialCADDataset(Dataset):
         self.ann = reader.annotations
 
     def __len__(self):
-        return len(self.sequences)
+        return len(self.ann)
 
     def __getitem__(self, idx):
-        seq_id = self.sequences[idx]
-        seq_dir = os.path.join(self.reader.sequences_dir, f"seq{seq_id:02d}")
         # --- 1) get list of frame file paths for this sequence ---
-        frame_files = self.reader.get_frames_paths_for_seq(seq_id)
+        frame_files = self.reader.get_frames_paths_for_clip(idx)
 
         frames = []
-        annotations_for_seq = []
+        annotations_for_clip = []
 
         def sample_frames(frame_paths, num_frames, mode="uniform"):
             n = len(frame_paths)
@@ -62,6 +60,7 @@ class SocialCADDataset(Dataset):
 
         for f in selected_frames:
             frame_id = int(os.path.splitext(os.path.basename(f))[0].replace("frame", ""))
+            seq_id = int(self.ann.iloc[idx]["sequence"])
             frame_path = f
 
             # --- 2) Load image ---
@@ -90,16 +89,15 @@ class SocialCADDataset(Dataset):
                 "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64)
             }
 
-            annotations_for_seq.append(ann_dict)
+            annotations_for_clip.append(ann_dict)
 
         # --- Convert list -> tensor
         frames = torch.stack(frames)  # [T, 3, H, W]
         frames = frames.permute(1, 0, 2, 3)  # [3, T, H, W]
-
         return {
             "sequence_id": seq_id,
             "frames": frames,
-            "annotations": annotations_for_seq
+            "annotations": annotations_for_clip
         }
 
 

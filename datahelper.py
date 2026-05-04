@@ -45,7 +45,6 @@ class DataHelper:
 
         self.annotations = {}
         self.sequences = []
-
         self._load_annotations()
 
     def _load_annotations(self):
@@ -78,6 +77,7 @@ class DataHelper:
                 self.sequences.append(seq_id)
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
+            all_annotations_df = all_annotations_df.sort_values(by=["sequence", "frame"]).reset_index(drop=True)
 
             all_annotations_df.to_csv(csv_path, index=False)
 
@@ -211,6 +211,44 @@ class DataHelper:
             key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
         )
         print(f"Frame paths for seq {seq_id}: {len(frames_paths)} were found.")
+        return frames_paths
+
+    def get_frames_paths_for_clip(self, clip_id):
+        frames_paths = []
+        seq_id = int(self.annotations.iloc[clip_id]["sequence"])
+        frame_num = int(self.annotations.iloc[clip_id]["frame"])
+        seq_dir = os.path.join(self.sequences_dir, f"seq{seq_id:02d}")
+        clip_center_path = os.path.join(seq_dir, f"frame{frame_num:04d}.jpg")
+
+        for i in range(-8, 9):
+            frame_path = os.path.join(seq_dir, f"frame{frame_num+i:04d}.jpg")
+            if os.path.exists(frame_path):
+                frames_paths.append(frame_path)
+            else:
+                frames_paths.append("empty")
+
+        # Find first and last non-empty frames
+        first_valid = next(f for f in frames_paths if f != "empty")
+        last_valid = next(f for f in reversed(frames_paths) if f != "empty")
+
+        # Fill left empties with first valid frame
+        for i in range(len(frames_paths)):
+            if frames_paths[i] == "empty":
+                frames_paths[i] = first_valid
+            else:
+                break
+
+        # Fill right empties with last valid frame
+        for i in range(len(frames_paths) - 1, -1, -1):
+            if frames_paths[i] == "empty":
+                frames_paths[i] = last_valid
+            else:
+                break
+
+        frames_paths.sort(
+            key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
+        )
+        print(f"Frame paths for clip {clip_id}: {len(frames_paths)} were found.")
         return frames_paths
 
     def get_detection_predictions(self):
