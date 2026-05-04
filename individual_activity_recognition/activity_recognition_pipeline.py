@@ -149,14 +149,32 @@ for train_idx, test_idx in kf.split(all_ids):
     train_loader = DataLoader(train_dataset, batch_size=1, shuffle=True, collate_fn=collate_i3d)
     test_loader  = DataLoader(test_dataset, batch_size=1, shuffle=False, collate_fn=collate_i3d)
 
+    from collections import Counter
+
+    train_labels_all = []
+    for batch in train_loader:
+        labels = torch.cat(batch["labels"], dim=0)
+        train_labels_all.extend(labels.tolist())
+
+    print("Train distribution:", Counter(train_labels_all))
+
+    test_labels_all = []
+    for batch in test_loader:
+        labels = torch.cat(batch["labels"], dim=0)
+        test_labels_all.extend(labels.tolist())
+
+    print("Test distribution:", Counter(test_labels_all))
+
+
+
     model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
-    optim = torch.optim.Adam(model.parameters(), lr=5e-5, weight_decay=1e-4)
-    criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.1)
+    optim = torch.optim.Adam(model.parameters(), lr=1e-4, weight_decay=1e-4)
+    criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 
     # --- Early Stopping Variables ---
     best_test_acc = 0.0
     epochs_no_improve = 0
-    patience = 10
+    patience = 20
 
     # ----------------------
     # Training loop
@@ -215,9 +233,13 @@ for train_idx, test_idx in kf.split(all_ids):
         test_acc = test_correct / test_total if test_total > 0 else 0.0
         test_loss = test_loss_total / len(test_loader)
 
-        print(f"[Fold {fold_num} | Epoch {epoch}] "
-              f"Train Loss {train_loss:.4f} Acc {train_acc:.4f} | "
-              f"Test Loss {test_loss:.4f} Acc {test_acc:.4f}")
+        print(
+            f"[Fold {fold_num} | Epoch {epoch}] "
+            f"Train: {total_correct}/{total_samples} "
+            f"({train_acc:.4f}), Loss {train_loss:.4f} | "
+            f"Test: {test_correct}/{test_total} "
+            f"({test_acc:.4f}), Loss {test_loss:.4f}"
+        )
 
         # --- Early Stopping Logic ---
         if test_acc > best_test_acc:

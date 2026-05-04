@@ -16,11 +16,7 @@
 # visualizer = Visualizer(datahelper.annotations, paths.SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
 # visualizer.save_sequence(12)
 # # visualizer.play_sequence(22)
-from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtractor
+import cv2
 
-feature_extractor = I3DFeatureExtractor()
-# for name, module in feature_extractor.backbone.named_modules():
-    # print(name, "->", type(module))
-
-print(type(feature_extractor.backbone.blocks[4]))
-print(type(feature_extractor.backbone.blocks[5]))
+img = cv2.imread("/home/mehrnaz/my-projects/BC/HAR/data/seq02/frame0001.jpg")   # path to any frame in the dataset
+print(img.shape)

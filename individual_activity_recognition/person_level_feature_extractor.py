@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from torchvision.ops import roi_align
 
 class PersonFeatureExtractor(nn.Module):
-    def __init__(self, roi_size=5, feat4_dim=1024, feat5_dim=2048, heads=4, dropout=0.5, alpha=2):
+    def __init__(self, roi_size=5, feat4_dim=1024, feat5_dim=2048, heads=4, dropout=0.5, alpha=1):
         super().__init__()
 
         self.roi_size = roi_size
@@ -22,6 +22,8 @@ class PersonFeatureExtractor(nn.Module):
         self.v_proj = nn.Linear(feat4_dim, feat4_dim)
 
         self.attn_softmax = nn.Softmax(dim=-1)
+        self.pos_embed = nn.Parameter(torch.randn(1, roi_size * roi_size, feat4_dim))
+
         self.norm1 = nn.LayerNorm(feat4_dim)
         self.norm2 = nn.LayerNorm(feat4_dim)
 
@@ -53,34 +55,42 @@ class PersonFeatureExtractor(nn.Module):
 
     def forward(self, f4, c5, boxes):
         B = f4.size(0)
-        spatial_scale = 14 / 224.0
-        roi_list = []
+        feature_map_h, feature_map_w = f4.shape[-2:]
+        img_h, img_w = 480, 720  # <-- actual frame size
 
+        # correct spatial scale for I3D Mixed_4f
+        spatial_scale = feature_map_w / img_w  # 14 / 720 ≈ 0.0194
+
+        roi_list = []
         for b_idx, per_img_boxes in enumerate(boxes):
             if per_img_boxes.numel() == 0:
                 continue
-            scaled = per_img_boxes * spatial_scale
-            scaled = scaled.clamp(0, 14)
-            batch_col = torch.full((scaled.size(0), 1), b_idx, device=scaled.device)
-            roi_list.append(torch.cat([batch_col, scaled], dim=1))
+
+            # no manual scaling or clamping
+            batch_col = torch.full(
+                (per_img_boxes.size(0), 1),
+                b_idx,
+                device=per_img_boxes.device
+            )
+            roi_list.append(torch.cat([batch_col, per_img_boxes], dim=1))
 
         if len(roi_list) == 0:
             return torch.empty(0, self.feat4_dim, device=f4.device)
 
-        rois = torch.cat(roi_list, dim=0)  # [total_people,5]
+        rois = torch.cat(roi_list, dim=0)  # [total_people, 5]
 
-        # ==============================================================
-        # ✅ ROIAlign output size 5×5 (no change)
-        # ==============================================================
+        # ROIAlign now handles scaling internally
         roi_feats = roi_align(
             f4,
             rois,
-            output_size=(self.roi_size, self.roi_size),
-            spatial_scale=1.0,
+            output_size=(self.roi_size, self.roi_size),  # e.g., (5, 5)
+            spatial_scale=spatial_scale,
             aligned=True,
-        )  # [persons,1024,5,5]
+        )  # [persons, 1024, 5, 5]
 
-        tokens = roi_feats.flatten(2).permute(0, 2, 1)  # [N,25,1024]
+
+        tokens = roi_feats.flatten(2).permute(0, 2, 1)
+        # tokens = tokens + self.pos_embed
 
         # ==============================================================
         # ✅ (2) Manual Self‑Attention with Q,K,V projections
@@ -116,5 +126,5 @@ class PersonFeatureExtractor(nn.Module):
         # ==============================================================
         # (4) Output fused features (currently just ctx match)
         # ==============================================================
-        updated = g_expanded
-        return updated
+
+        return person_feats + g_expanded# [N,1024]
