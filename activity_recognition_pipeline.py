@@ -6,7 +6,7 @@ from tqdm import tqdm
 
 import conf
 import paths
-from I3D_feature_extractor import I3DFeatureExtractor
+from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtractor
 from datahelper import DataHelper
 from individual_activity_recognition.I3D_feature_dataset import I3DFeatureDataset
 from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
