@@ -29,9 +29,13 @@ LOGS_DIR = os.path.join(SAVE_ROOT, "logs")
 os.makedirs(WEIGHTS_DIR, exist_ok=True)
 os.makedirs(LOGS_DIR, exist_ok=True)
 
-SAVE_MODEL_EVERY = conf.SAVE_MODEL_EVERY      # save every N training batches
-SAVE_MODEL_EPOCH = conf.SAVE_MODEL_EPOCH       # save at end of epoch
-ENABLE_CHECKPOINTS = conf.ENABLE_CHECKPOINTS     # turn ON/OFF model saving
+SAVE_MODEL_EVERY = conf.SAVE_MODEL_EVERY
+SAVE_MODEL_EPOCH = conf.SAVE_MODEL_EPOCH
+ENABLE_CHECKPOINTS = conf.ENABLE_CHECKPOINTS
+
+# ===== RESUME SUPPORT =====
+RESUME_FROM = getattr(conf, "RESUME_FROM", None)
+# ==========================
 
 
 # ============================================================
@@ -61,7 +65,6 @@ dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=16, transform=tr
 print(f"Dataset loaded: {len(dataset)} clips.")
 print(f"Sample keys: {dataset[0].keys()}")
 
-# Save dataset summary
 summary = {
     "num_samples": len(dataset),
     "num_classes": conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES,
@@ -110,7 +113,6 @@ print("--------------------------------------------------------------\n")
 # ============================================================
 model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
 
-# Freeze I3D
 for p in model.i3d_feature_extractor.parameters():
     p.requires_grad = False
 
@@ -119,16 +121,36 @@ criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 
 
 # ============================================================
-#                         5. TRAINING
+#                  RESUME CHECKPOINT LOADING
 # ============================================================
 batch_counter = 0
 best_acc = 0.0
+epoch_start = 0
 
+# ===== RESUME SUPPORT =====
+if RESUME_FROM is not None and os.path.isfile(RESUME_FROM):
+    print(f"\n[Resume] Loading checkpoint from {RESUME_FROM}")
+    checkpoint = torch.load(RESUME_FROM, map_location=device)
+
+    model.load_state_dict(checkpoint["model"])
+    optimizer.load_state_dict(checkpoint["optimizer"])
+
+    epoch_start = checkpoint.get("epoch", 0) + 1
+    batch_counter = checkpoint.get("batch_counter", 0)
+    best_acc = checkpoint.get("best_acc", 0.0)
+
+    print(f"[Resume] Resuming from epoch {epoch_start} | batch {batch_counter} | best_acc {best_acc:.4f}\n")
+# ==========================
+
+
+# ============================================================
+#                         5. TRAINING
+# ============================================================
 TRAIN_LOG = []
 
 print("=== Training Started ===\n")
 
-for epoch in range(conf.NUM_EPOCHS):
+for epoch in range(epoch_start, conf.NUM_EPOCHS):
 
     model.train()
     train_correct = 0
@@ -156,13 +178,20 @@ for epoch in range(conf.NUM_EPOCHS):
         loss.backward()
         optimizer.step()
 
-        # ------------------------------------------
-        # MODEL CHECKPOINT EVERY N BATCHES
-        # ------------------------------------------
+        # ===== CHECKPOINT EVERY N BATCHES =====
         if ENABLE_CHECKPOINTS and batch_counter % SAVE_MODEL_EVERY == 0:
             ckpt_path = os.path.join(WEIGHTS_DIR, f"batch_{batch_counter}.pth")
-            torch.save(model.state_dict(), ckpt_path)
-            print(f"[Checkpoint] Saved model at {ckpt_path}")
+
+            checkpoint = {
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "epoch": epoch,
+                "batch_counter": batch_counter,
+                "best_acc": best_acc
+            }
+
+            torch.save(checkpoint, ckpt_path)
+            print(f"[Checkpoint] Saved training state at {ckpt_path}")
 
     train_acc = train_correct / train_total
     train_loss = train_loss_sum / len(train_loader)
@@ -184,6 +213,7 @@ for epoch in range(conf.NUM_EPOCHS):
 
             logits = model(frames, boxes)
             test_loss_sum += criterion(logits, labels).item()
+
             preds = logits.argmax(dim=1)
             test_correct += (preds == labels).sum().item()
             test_total += labels.size(0)
@@ -191,13 +221,11 @@ for epoch in range(conf.NUM_EPOCHS):
     test_acc = test_correct / test_total
     test_loss = test_loss_sum / len(test_loader)
 
-    # ========== PRINT SUMMARY FOR THIS EPOCH ==========
     print(f"\nEpoch {epoch+1}/{conf.NUM_EPOCHS}")
     print(f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f}")
     print(f"Test  Loss: {test_loss:.4f} | Test  Acc: {test_acc:.4f}")
     print("--------------------------------------------------------------\n")
 
-    # Save epoch metrics
     TRAIN_LOG.append({
         "epoch": epoch+1,
         "train_loss": train_loss,
@@ -207,19 +235,27 @@ for epoch in range(conf.NUM_EPOCHS):
         "time": time.time()
     })
 
-    # ------------------------------------------
-    # SAVE MODEL AFTER EACH EPOCH
-    # ------------------------------------------
+    # ===== SAVE EPOCH CHECKPOINT =====
     if ENABLE_CHECKPOINTS and SAVE_MODEL_EPOCH:
         ckpt_path = os.path.join(WEIGHTS_DIR, f"epoch_{epoch+1}.pth")
-        torch.save(model.state_dict(), ckpt_path)
-        print(f"[Checkpoint] Saved epoch model at {ckpt_path}")
 
-    # Track best model
+        checkpoint = {
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "epoch": epoch,
+            "batch_counter": batch_counter,
+            "best_acc": best_acc
+        }
+
+        torch.save(checkpoint, ckpt_path)
+        print(f"[Checkpoint] Saved epoch training state at {ckpt_path}")
+
+    # Save best model (weights only)
     if test_acc > best_acc:
         best_acc = test_acc
         torch.save(model.state_dict(), os.path.join(WEIGHTS_DIR, "best_model.pth"))
         print("New best model saved!\n")
+
 
 # ============================================================
 #                SAVE TRAINING CURVE + LOG

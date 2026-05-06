@@ -16,7 +16,7 @@
 # visualizer = Visualizer(datahelper.annotations, paths.SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
 # visualizer.save_sequence(12)
 # # visualizer.play_sequence(22)
-import cv2
-
-img = cv2.imread("/home/mehrnaz/my-projects/BC/HAR/data/seq02/frame0001.jpg")   # path to any frame in the dataset
-print(img.shape)
+# import cv2
+#
+# img = cv2.imread("/home/mehrnaz/my-projects/BC/HAR/data/seq02/frame0001.jpg")   # path to any frame in the dataset
+# print(img.shape)

@@ -9,12 +9,9 @@ cols = [
                 "track_id",
                 "group_id"
             ]
-NUM_INDIVIDUAL_ACTIVITY_CLASSES = 6
+NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
 
 # individual activity recognition
-
-compute_i3d_output = True
-
 ## original_dataloader config
 BATCH_SIZE = 2
 SHUFFLE = True
@@ -31,3 +28,4 @@ PATIENCE = 10
 SAVE_MODEL_EVERY = 500    # save every N training batches
 SAVE_MODEL_EPOCH = True       # save at end of epoch
 ENABLE_CHECKPOINTS = True     # turn ON/OFF model saving
+RESUME_FROM = None
