@@ -1,207 +1,232 @@
 import os
-from collections import deque
+import json
+import time
+from datetime import datetime
+from collections import deque, Counter
 
 import torch
 from tqdm import tqdm
+import torchvision.transforms as T
+from torch.utils.data import DataLoader, random_split
 
 import conf
 import paths
 from datahelper import DataHelper
-from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
 from social_cad_dataset import SocialCADDataset
-import torchvision.transforms as T
-from torch.utils.data import DataLoader
-from torch.utils.data import random_split
-from collections import Counter
+from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
 
-print("\n=== STARTING PERSON ACTIVITY RECOGNITION PIPELINE ===")
-print(f"Sequences dir: {paths.SEQUENCES_DIR}")
-print(f"Annotations:   {paths.SOCIAL_CAD_ANNOTATIONS_DIR}")
-print(f"Batch size:     {conf.BATCH_SIZE}")
-print(f"Num workers:    {conf.NUM_WORKERS}")
-print(f"Pin memory:     {conf.PIN_MEMORY}")
-print("----------------------------------------------------\n")
+
+# ============================================================
+#             1. RUN MANAGEMENT + LOG DIRECTORY
+# ============================================================
+
+RUN_ID = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+SAVE_ROOT = os.path.join(paths.RUNS_DIR, RUN_ID)
+os.makedirs(SAVE_ROOT, exist_ok=True)
+
+WEIGHTS_DIR = os.path.join(SAVE_ROOT, "weights")
+LOGS_DIR = os.path.join(SAVE_ROOT, "logs")
+os.makedirs(WEIGHTS_DIR, exist_ok=True)
+os.makedirs(LOGS_DIR, exist_ok=True)
+
+SAVE_MODEL_EVERY = conf.SAVE_MODEL_EVERY      # save every N training batches
+SAVE_MODEL_EPOCH = conf.SAVE_MODEL_EPOCH       # save at end of epoch
+ENABLE_CHECKPOINTS = conf.ENABLE_CHECKPOINTS     # turn ON/OFF model saving
+
+
+# ============================================================
+#               2. PRINT BASIC RUN INFO
+# ============================================================
+print("\n=== STARTING PERSON ACTIVITY RECOGNITION TRAINING ===")
+print(f"Run ID: {RUN_ID}")
+print(f"Saving to: {SAVE_ROOT}")
+print(f"Device: {'cuda' if torch.cuda.is_available() else 'cpu'}")
+print("--------------------------------------------------------------\n")
 
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-print(f"Using device: {device}")
 
+# ============================================================
+#                  3. LOAD DATASET
+# ============================================================
 datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
 
-# i3d_transform = T.Compose([
-#     T.Resize(256),
-#     T.CenterCrop(224),
-#     T.ToTensor(),
-#     T.Normalize(mean=[0.45]*3, std=[0.225]*3)
-# ])
-i3d_transform = T.Compose([
-    T.Resize((224, 224)),     # force exact size, no crop, but changes aspect ratio
+transform = T.Compose([
+    T.Resize((224, 224)),
     T.ToTensor(),
     T.Normalize(mean=[0.45]*3, std=[0.225]*3)
 ])
 
+dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=16, transform=transform)
+print(f"Dataset loaded: {len(dataset)} clips.")
+print(f"Sample keys: {dataset[0].keys()}")
 
-original_dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=16, transform=i3d_transform)
+# Save dataset summary
+summary = {
+    "num_samples": len(dataset),
+    "num_classes": conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES,
+    "sequences_dir": paths.SEQUENCES_DIR,
+    "annotations_dir": paths.SOCIAL_CAD_ANNOTATIONS_DIR,
+    "transform": "Resize(224x224) + Normalize"
+}
+with open(os.path.join(LOGS_DIR, "dataset_summary.json"), "w") as f:
+    json.dump(summary, f, indent=4)
 
-print(f"Dataset loaded: {len(original_dataset)} samples available.")
-print("Sample annotation keys:", original_dataset[0].keys())
-print("----------------------------------------------------\n")
+print("Dataset summary saved.\n")
 
 
 def collate_fn(batch):
-    # 'batch' is a list of dictionaries, where each dict is a return value from __getitem__
-    # Each 'b' in 'batch' is:
-    # {
-    #     "sequence_id": seq_id,
-    #     "frames": frames, # [3, T, H, W]
-    #     "annotations": ann_dict # {frame_id, boxes, actions, track_ids, group_ids}
-    # }
-
-    batched_frames = torch.stack([b["frames"] for b in batch])  # Shape: [B, 3, T, H, W]
-
-    # Collect all annotation dictionaries from the batch
-    batched_annotations = [b["annotations"] for b in batch]
-
-    # Collect individual boxes and actions from each sample's central frame
-    # These will be lists of tensors, one tensor per sample in the batch
-    batch_boxes_list = [ann["boxes"] for ann in batched_annotations]
-    batch_actions_list = [ann["actions"] for ann in batched_annotations]
+    batched_frames = torch.stack([b["frames"] for b in batch])
+    ann = [b["annotations"] for b in batch]
 
     return {
         "sequence_id": [b["sequence_id"] for b in batch],
-        # "central_frame_num" is now inside each ann_dict
         "frames": batched_frames,
-        "annotations": batched_annotations,  # List of ann_dict for each sample
-        "batch_boxes_list": batch_boxes_list,  # List of tensors: [num_people_in_sample_i, 4]
-        "batch_actions_list": batch_actions_list  # List of tensors: [num_people_in_sample_i]
+        "annotations": ann,
+        "batch_boxes_list": [a["boxes"] for a in ann],
+        "batch_actions_list": [a["actions"] for a in ann]
     }
 
-print("Dataloader created.")
 
-all_ids = [i + 1 for i in range(len(original_dataset))]
+train_size = int(0.8 * len(dataset))
+test_size = len(dataset) - train_size
+train_ds, test_ds = random_split(dataset, [train_size, test_size], generator=torch.Generator().manual_seed(42))
 
-train_size = int(0.8 * len(original_dataset))
-test_size = len(original_dataset) - train_size
+train_loader = DataLoader(train_ds, batch_size=conf.BATCH_SIZE, shuffle=True,
+                          num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
+                          collate_fn=collate_fn)
 
-train_dataset, test_dataset = random_split(
-    original_dataset,
-    [train_size, test_size],
-    generator=torch.Generator().manual_seed(42)  # reproducible split
-)
-train_loader = DataLoader(
-    train_dataset,
-    batch_size=conf.BATCH_SIZE,
-    shuffle=True,
-    num_workers=conf.NUM_WORKERS,
-    pin_memory=conf.PIN_MEMORY,
-    collate_fn=collate_fn
-)
+test_loader = DataLoader(test_ds, batch_size=conf.BATCH_SIZE, shuffle=False,
+                         num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
+                         collate_fn=collate_fn)
 
-test_loader = DataLoader(
-    test_dataset,
-    batch_size=conf.BATCH_SIZE,
-    shuffle=False,
-    num_workers=conf.NUM_WORKERS,
-    pin_memory=conf.PIN_MEMORY,
-    collate_fn=collate_fn
-)
-print(f"Train samples: {len(train_dataset)}")
-print(f"Test samples: {len(test_dataset)}")
+print(f"Train samples: {len(train_ds)}")
+print(f"Test samples:  {len(test_ds)}")
+print("--------------------------------------------------------------\n")
 
+
+# ============================================================
+#                     4. MODEL + OPTIMIZER
+# ============================================================
 model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
-optim = torch.optim.Adam(model.parameters(), lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
+
+# Freeze I3D
+for p in model.i3d_feature_extractor.parameters():
+    p.requires_grad = False
+
+optimizer = torch.optim.Adam(model.parameters(), lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
 criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 
-# --- Early Stopping Variables ---
-best_test_acc = 0.0
-epochs_no_improve = 0
-patience = conf.PATIENCE
-print("Training started.")
-# ----------------------
-# Training loop
-# ----------------------
+
+# ============================================================
+#                         5. TRAINING
+# ============================================================
+batch_counter = 0
+best_acc = 0.0
+
+TRAIN_LOG = []
+
+print("=== Training Started ===\n")
+
 for epoch in range(conf.NUM_EPOCHS):
 
-    # ---------------- TRAIN -----------------
     model.train()
-    total_correct = 0
-    total_samples = 0
-    total_loss = 0.0
+    train_correct = 0
+    train_total = 0
+    train_loss_sum = 0
 
-    for batch_idx, batch in enumerate(tqdm(train_loader, desc="Processing batches")):
-        # frames: [B, 3, T, H, W]
-        frames = batch["frames"].to(device)  # [B, 3, T, H, W]
+    for batch_idx, batch in enumerate(tqdm(train_loader, desc=f"Epoch {epoch+1}")):
 
-        # boxes/actions as lists: one tensor per sample in the batch  # <<< CHANGED
-        batch_boxes_list = [b.to(device) for b in batch["batch_boxes_list"]]
-        batch_actions_list = [a.to(device) for a in batch["batch_actions_list"]]
+        batch_counter += 1
 
-        # Concatenate all person labels in the batch into a single 1D tensor
-        # Original annotations are 1-based, so we convert to 0-based for CrossEntropy
-        labels = torch.cat(batch_actions_list, dim=0) - 1  # [total_people_in_batch]
+        frames = batch["frames"].to(device)
+        boxes = [b.to(device) for b in batch["batch_boxes_list"]]
+        actions = [a.to(device) for a in batch["batch_actions_list"]]
+        labels = torch.cat(actions, 0) - 1
 
-        # Forward pass: model returns logits for all persons in all clips in batch
-        logits = model(frames, batch_boxes_list)  # [total_people_in_batch, num_classes]
+        logits = model(frames, boxes)
         loss = criterion(logits, labels)
 
-        # Compute accuracy for this batch
-        preds = torch.argmax(logits, dim=1)
-        total_correct += (preds == labels).sum().item()
-        total_samples += labels.size(0)
-        total_loss += loss.item()
+        preds = logits.argmax(dim=1)
+        train_correct += (preds == labels).sum().item()
+        train_total += labels.size(0)
+        train_loss_sum += loss.item()
 
-        optim.zero_grad()
+        optimizer.zero_grad()
         loss.backward()
-        optim.step()
+        optimizer.step()
 
-    train_acc = total_correct / total_samples if total_samples > 0 else 0.0
-    train_loss = total_loss / len(train_loader)
+        # ------------------------------------------
+        # MODEL CHECKPOINT EVERY N BATCHES
+        # ------------------------------------------
+        if ENABLE_CHECKPOINTS and batch_counter % SAVE_MODEL_EVERY == 0:
+            ckpt_path = os.path.join(WEIGHTS_DIR, f"batch_{batch_counter}.pth")
+            torch.save(model.state_dict(), ckpt_path)
+            print(f"[Checkpoint] Saved model at {ckpt_path}")
 
-    # ---------------- TEST ----------------
+    train_acc = train_correct / train_total
+    train_loss = train_loss_sum / len(train_loader)
+
+    # ------------------------------------------
+    # TEST PHASE
+    # ------------------------------------------
     model.eval()
     test_correct = 0
     test_total = 0
-    test_loss_total = 0.0
+    test_loss_sum = 0
 
     with torch.no_grad():
-        for batch_idx, batch in enumerate(tqdm(test_loader, desc="Processing batches")):
-            frames = batch["frames"].to(device)  # [B, 3, T, H, W]
+        for batch in test_loader:
+            frames = batch["frames"].to(device)
+            boxes = [b.to(device) for b in batch["batch_boxes_list"]]
+            actions = [a.to(device) for a in batch["batch_actions_list"]]
+            labels = torch.cat(actions, 0) - 1
 
-            # boxes/actions as lists: one tensor per sample in the batch  # <<< CHANGED
-            batch_boxes_list = [b.to(device) for b in batch["batch_boxes_list"]]
-            batch_actions_list = [a.to(device) for a in batch["batch_actions_list"]]
-
-            labels = torch.cat(batch_actions_list, dim=0) - 1  # [total_people_in_batch]
-
-            logits = model(frames, batch_boxes_list)
-            loss = criterion(logits, labels)
-
-            preds = torch.argmax(logits, dim=1)
-
+            logits = model(frames, boxes)
+            test_loss_sum += criterion(logits, labels).item()
+            preds = logits.argmax(dim=1)
             test_correct += (preds == labels).sum().item()
             test_total += labels.size(0)
-            test_loss_total += loss.item()
 
-    test_acc = test_correct / test_total if test_total > 0 else 0.0
-    test_loss = test_loss_total / len(test_loader)
+    test_acc = test_correct / test_total
+    test_loss = test_loss_sum / len(test_loader)
 
-    print(
-        f"Epoch {epoch+1}/{conf.NUM_EPOCHS} | "  # <<< small helpful context (optional)
-        f"Train: {total_correct}/{total_samples} "
-        f"({train_acc:.4f}), Loss {train_loss:.4f} | "
-        f"Test: {test_correct}/{test_total} "
-        f"({test_acc:.4f}), Loss {test_loss:.4f}"
-    )
+    # ========== PRINT SUMMARY FOR THIS EPOCH ==========
+    print(f"\nEpoch {epoch+1}/{conf.NUM_EPOCHS}")
+    print(f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f}")
+    print(f"Test  Loss: {test_loss:.4f} | Test  Acc: {test_acc:.4f}")
+    print("--------------------------------------------------------------\n")
 
-    # --- Early Stopping Logic ---
-    if test_acc > best_test_acc:
-        best_test_acc = test_acc
-        epochs_no_improve = 0
-        # Optional: Add torch.save(model.state_dict(), 'best_model.pth')
-    else:
-        epochs_no_improve += 1
-        if epochs_no_improve >= patience:
-            print(f"Early stopping triggered (no improvement for {patience} epochs)")
-            break
+    # Save epoch metrics
+    TRAIN_LOG.append({
+        "epoch": epoch+1,
+        "train_loss": train_loss,
+        "train_acc": train_acc,
+        "test_loss": test_loss,
+        "test_acc": test_acc,
+        "time": time.time()
+    })
 
-print("============================================")
+    # ------------------------------------------
+    # SAVE MODEL AFTER EACH EPOCH
+    # ------------------------------------------
+    if ENABLE_CHECKPOINTS and SAVE_MODEL_EPOCH:
+        ckpt_path = os.path.join(WEIGHTS_DIR, f"epoch_{epoch+1}.pth")
+        torch.save(model.state_dict(), ckpt_path)
+        print(f"[Checkpoint] Saved epoch model at {ckpt_path}")
+
+    # Track best model
+    if test_acc > best_acc:
+        best_acc = test_acc
+        torch.save(model.state_dict(), os.path.join(WEIGHTS_DIR, "best_model.pth"))
+        print("New best model saved!\n")
+
+# ============================================================
+#                SAVE TRAINING CURVE + LOG
+# ============================================================
+with open(os.path.join(LOGS_DIR, "training_log.json"), "w") as f:
+    json.dump(TRAIN_LOG, f, indent=4)
+
+print("Training complete. Logs and weights saved.")
+print(f"Run folder: {SAVE_ROOT}")
+print("==============================================================")

@@ -27,3 +27,7 @@ NUM_EPOCHS = 100
 WEIGHT_DECAY = 1e-4
 LEARNING_RATE = 1e-4
 PATIENCE = 10
+
+SAVE_MODEL_EVERY = 500    # save every N training batches
+SAVE_MODEL_EPOCH = True       # save at end of epoch
+ENABLE_CHECKPOINTS = True     # turn ON/OFF model saving
