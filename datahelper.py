@@ -1,4 +1,6 @@
 import os
+
+import numpy as np
 import pandas as pd
 from collections import defaultdict
 import cv2
@@ -47,21 +49,82 @@ class DataHelper:
         self.sequences = []
         self._load_annotations()
 
+    # def _load_annotations(self):
+    #     csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
+    #     all_annotations = []
+    #
+    #     if self.reload:
+    #         for file in os.listdir(self.annotations_dir):
+    #             if not file.endswith(".txt"):
+    #                 continue
+    #
+    #             seq_id = int(file.split("_")[0])
+    #             path = os.path.join(self.annotations_dir, file)
+    #             df = pd.read_csv(path, sep="\t", names=cols)
+    #             df["sequence"] = seq_id
+    #             df = self.preprocess_annotation(df)
+    #             all_annotations.append(df)
+    #             self.sequences.append(seq_id)
+    #
+    #         all_annotations_df = pd.concat(all_annotations, ignore_index=True)
+    #         all_annotations_df = (
+    #             all_annotations_df.sort_values(by=["sequence", "frame"])
+    #             .reset_index(drop=True)
+    #         )
+    #
+    #         # -------------------------------
+    #         # BALANCING SECTION
+    #         # -------------------------------
+    #         # remove the N/A class first (assuming it's coded as 1)
+    #         na_class = 1
+    #         all_annotations_df = all_annotations_df[
+    #             all_annotations_df["action"] != na_class
+    #             ]
+    #
+    #         # count samples per action
+    #         class_counts = all_annotations_df["action"].value_counts().to_dict()
+    #         print("Before balancing:", class_counts)
+    #
+    #         min_count = min(class_counts.values())
+    #         print(f"Balancing per class to {min_count} samples")
+    #
+    #         # downsample each class to min_count
+    #         balanced_parts = []
+    #         rng = np.random.default_rng(seed=42)  # reproducible shuffle
+    #
+    #         for action, df_class in all_annotations_df.groupby("action"):
+    #             if len(df_class) > min_count:
+    #                 df_balanced = df_class.sample(n=min_count, random_state=42)
+    #             else:
+    #                 df_balanced = df_class
+    #             balanced_parts.append(df_balanced)
+    #
+    #         all_annotations_df = pd.concat(balanced_parts).sample(frac=1, random_state=42).reset_index(drop=True)
+    #
+    #         class_counts_bal = all_annotations_df["action"].value_counts().to_dict()
+    #         print("After balancing:", class_counts_bal)
+    #         # -------------------------------
+    #
+    #         all_annotations_df.to_csv(csv_path, index=False)
+    #
+    #         logging.info(
+    #             f"Loaded {len(self.sequences)} sequences from {self.annotations_dir}"
+    #         )
+    #         logging.info(f"Saved *balanced* annotations CSV in '{csv_path}'")
+    #
+    #     else:
+    #         all_annotations_df = pd.read_csv(csv_path)
+    #         all_annotations_df = all_annotations_df[all_annotations_df["action"] != 1]
+    #         for seq_id, seq_df in all_annotations_df.groupby("sequence"):
+    #             self.sequences.append(seq_id)
+    #         logging.info(f"Reloaded {len(self.sequences)} sequences from {csv_path}")
+    #
+    #     self.annotations = all_annotations_df
+
     def _load_annotations(self):
-        """
-            Loads and parses annotations.
-
-            If reload=True:
-                - Reads all .txt annotation files in annotations_dir.
-                - Parses per-frame bounding boxes and activity labels.
-                - Stores structured annotations in memory.
-                - Exports a combined CSV `social_cad_annotations.csv`.
-
-            If reload=False:
-                - Loads from the existing CSV instead of parsing raw .txt files.
-        """
         csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
         all_annotations = []
+
         if self.reload:
             for file in os.listdir(self.annotations_dir):
                 if not file.endswith(".txt"):
@@ -73,127 +136,76 @@ class DataHelper:
                 df["sequence"] = seq_id
                 df = self.preprocess_annotation(df)
                 all_annotations.append(df)
-
                 self.sequences.append(seq_id)
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
-            all_annotations_df = all_annotations_df.sort_values(by=["sequence", "frame"]).reset_index(drop=True)
+            all_annotations_df = (
+                all_annotations_df.sort_values(by=["sequence", "frame"])
+                .reset_index(drop=True)
+            )
+
+            # -------------------------------
+            # SEQUENCE LENGTH NORMALIZATION
+            # -------------------------------
+            # remove the N/A class first (assuming it's coded as 1)
+            na_class = 1
+            all_annotations_df = all_annotations_df[
+                all_annotations_df["action"] != na_class
+                ]
+
+            # compute sequence lengths (length = max frame number)
+            seq_lengths = all_annotations_df.groupby("sequence")["frame"].max()
+            min_len = seq_lengths.min()
+            max_allowed_len = 2 * min_len
+
+            print(f"Shortest sequence length: {min_len}")
+            print(f"Max allowed sequence length: {max_allowed_len}")
+
+            # trim sequences longer than allowed length
+            trimmed_sequences = []
+            for seq_id, seq_df in all_annotations_df.groupby("sequence"):
+                trimmed_df = seq_df[seq_df["frame"] <= max_allowed_len]
+                trimmed_sequences.append(trimmed_df)
+
+            all_annotations_df = (
+                pd.concat(trimmed_sequences, ignore_index=True)
+                .sort_values(by=["sequence", "frame"])
+                .reset_index(drop=True)
+            )
+
+            # -------------------------------
+            # PRINT STATS AFTER TRIMMING
+            # -------------------------------
+            # action distribution
+            class_counts_after = all_annotations_df["action"].value_counts().to_dict()
+            print("After trimming:", class_counts_after)
+
+            # frames per sequence (length = max frame)
+            seq_lengths_after = (
+                all_annotations_df.groupby("sequence")["frame"]
+                .max()
+                .sort_index()
+            )
+            print("Frames per sequence after trimming:")
+            print(seq_lengths_after.to_string())
+            # -------------------------------
 
             all_annotations_df.to_csv(csv_path, index=False)
 
-            logging.info("Loaded {} sequences from {}.".format(len(self.sequences), self.annotations_dir))
-            logging.info("Saved all annotations in a csv in '{}'.".format(csv_path))
+            logging.info(
+                f"Loaded {len(self.sequences)} sequences from {self.annotations_dir}"
+            )
+            logging.info(f"Saved processed annotations CSV in '{csv_path}'")
 
         else:
             all_annotations_df = pd.read_csv(csv_path)
-            for seq_id, seq_df in all_annotations_df.groupby("sequence"):
+            all_annotations_df = all_annotations_df[all_annotations_df["action"] != 1]
+            for seq_id, _ in all_annotations_df.groupby("sequence"):
                 self.sequences.append(seq_id)
-            print(f"Loaded ground truth: {len(all_annotations_df)} rows")
-            logging.info("Reloaded {} sequences from {}.".format(len(self.sequences), csv_path))
-        # print(all_annotations_df.head(n=5))
+
+            logging.info(f"Reloaded {len(self.sequences)} sequences from {csv_path}")
+
         self.annotations = all_annotations_df
-
-
-    def load_frame(self, seq_id, frame_id):
-        """
-            Loads a single frame image and applies preprocessing (if any is defined).
-
-            Parameters
-            ----------
-            seq_id : int
-                ID of the video sequence (e.g. 1 for seq01).
-            frame_id : int
-                Frame number inside the sequence.
-
-            Returns
-            -------
-            np.ndarray
-                Preprocessed frame.
-        """
-        frame_path = os.path.join(
-            self.sequences_dir,
-            "seq" + f"{seq_id:02d}",
-            "frame" + f"{frame_id:04d}.jpg"
-        )
-
-        return self.preprocess_image(cv2.imread(frame_path))
-
-    def get_frame_data(self, seq_id, frame_id):
-        """
-            Returns both the preprocessed frame and annotation df for that frame.
-
-            Parameters
-            ----------
-            seq_id : int
-            frame_id : int
-
-            Returns
-            -------
-            tuple
-                (image, annotations_df)
-        """
-
-        frame = self.load_frame(seq_id, frame_id)
-
-        people = self.annotations[self.annotations["frame"] == frame_id]
-        if len(people) == 0:
-            logging.info("No annotations for seq {} frame {}".format(seq_id, frame_id))
-        return frame, people
-
-    def load_seq(self, seq_id):
-        """
-            Loads all frames of a sequence, sorted by frame number.
-
-            Parameters
-            ----------
-            seq_id : int
-
-            Returns
-            -------
-            list[dict]
-                List of frames where each entry is:
-                {
-                    "frame_num": int,
-                    "frame": np.ndarray
-                }
-        """
-        seq_path = os.path.join(
-            self.sequences_dir,
-            "seq" + f"{seq_id:02d}",
-        )
-        sequence = []
-        for file in os.listdir(seq_path):
-            if not file.endswith(".jpg"):
-                continue
-            frame_num = (int)(file.split(".")[0].split("e")[1])
-            frame_path = os.path.join(seq_path, file)
-            frame = self.preprocess_image(cv2.imread(frame_path))
-            frame_dic = {"frame_num": frame_num, "frame": frame}
-            sequence.append(frame_dic)
-        sequence.sort(key=lambda x: x["frame_num"])
-        return sequence
-
-    def get_seq_data(self, seq_id):
-        """
-            Returns all frames + annotation dfs for an entire sequence.
-
-            Parameters
-            ----------
-            seq_id : int
-
-            Returns
-            -------
-            tuple
-                (list_of_frames, list_of_frame_annotation_dfs)
-        """
-        sequence = self.load_seq(seq_id)
-        frames = []
-        frames_data = []
-        for frame_dic in sequence:
-            frames.append(frame_dic["frame"])
-            frames_data.append(self.annotations[self.annotations["frame"] == frame_dic["frame_num"]])
-        return frames, frames_data
-
 
     def get_frames_paths_for_seq(self, seq_id):
         frames_paths = []
@@ -220,7 +232,7 @@ class DataHelper:
         seq_dir = os.path.join(self.sequences_dir, f"seq{seq_id:02d}")
         clip_center_path = os.path.join(seq_dir, f"frame{frame_num:04d}.jpg")
 
-        for i in range(-8, 9):
+        for i in range(-7, 9):
             frame_path = os.path.join(seq_dir, f"frame{frame_num+i:04d}.jpg")
             if os.path.exists(frame_path):
                 frames_paths.append(frame_path)
@@ -249,7 +261,7 @@ class DataHelper:
             key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
         )
         print(f"Frame paths for clip {clip_id}: {len(frames_paths)} were found.")
-        return frames_paths
+        return frame_num, frames_paths
 
     def get_detection_predictions(self):
         return pd.read_csv(os.path.join(paths.RESULTS_DIR, "fake_tracking_results.csv"))

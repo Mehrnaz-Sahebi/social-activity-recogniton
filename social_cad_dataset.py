@@ -30,29 +30,15 @@ class SocialCADDataset(Dataset):
         return len(self.ann)
 
     def __getitem__(self, idx):
-        # --- 1) get list of frame file paths for this sequence ---
-        frame_files = self.reader.get_frames_paths_for_clip(idx)
+        # --- 1) get list of frame file paths for this clip ---
+        central_frame_num, frame_files = self.reader.get_frames_paths_for_clip(idx)
+        seq_id = int(self.ann.iloc[idx]["sequence"])
 
         frames = []
-        annotations_for_clip = []
-
-        def sample_frames(frame_paths, num_frames, mode="uniform"):
-            n = len(frame_paths)
-
-            if n >= num_frames:
-                if mode == "uniform":
-                    idxs = np.linspace(0, n - 1, num_frames, dtype=int)
-                elif mode == "random":
-                    start = np.random.randint(0, max(1, n - num_frames + 1))
-                    idxs = range(start, start + num_frames)
-            else:
-                # pad last index
-                idxs = list(range(n)) + [n - 1] * (num_frames - n)
-
-            return [frame_paths[i] for i in idxs]
+        annotation_for_clip = []
 
         if self.mode == "fixed":
-            selected_frames = sample_frames(frame_files, self.num_frames, mode="uniform")
+            selected_frames = self.sample_frames(frame_files, self.num_frames, mode="uniform")
         elif self.mode == "full":
             selected_frames = frame_files
         else:
@@ -60,7 +46,6 @@ class SocialCADDataset(Dataset):
 
         for f in selected_frames:
             frame_id = int(os.path.splitext(os.path.basename(f))[0].replace("frame", ""))
-            seq_id = int(self.ann.iloc[idx]["sequence"])
             frame_path = f
 
             # --- 2) Load image ---
@@ -75,30 +60,41 @@ class SocialCADDataset(Dataset):
 
             frames.append(img)
 
-            # --- 3) Load annotation for this frame ---
-            ann = self.ann[
-                (self.ann.sequence == seq_id) &
-                (self.ann.frame == frame_id)
-            ]
+        # --- 3) Load annotation for this clip ---
+        ann = self.ann[
+            (self.ann.sequence == seq_id) &
+            (self.ann.frame == central_frame_num)
+        ]
 
-            ann_dict = {
-                "frame_id": frame_id,
-                "boxes": torch.tensor(ann[['x1','y1','x2','y2']].values, dtype=torch.float32),
-                "labels": torch.tensor(ann['action'].values, dtype=torch.int64),
-                "track_ids": torch.tensor(ann['track_id'].values, dtype=torch.int64),
-                "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64)
-            }
-
-            annotations_for_clip.append(ann_dict)
+        ann_dict = {
+            "frame_id": central_frame_num,
+            "boxes": torch.tensor(ann[['x1','y1','x2','y2']].values, dtype=torch.float32),
+            "actions": torch.tensor(ann['action'].values, dtype=torch.int64),
+            "track_ids": torch.tensor(ann['track_id'].values, dtype=torch.int64),
+            "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64)
+        }
 
         # --- Convert list -> tensor
         frames = torch.stack(frames)  # [T, 3, H, W]
         frames = frames.permute(1, 0, 2, 3)  # [3, T, H, W]
+
         return {
             "sequence_id": seq_id,
             "frames": frames,
-            "annotations": annotations_for_clip
+            "annotations": ann_dict
         }
 
 
+    def sample_frames(self, frame_paths, num_frames, mode="uniform"):
+        n = len(frame_paths)
 
+        if n >= num_frames:
+            if mode == "uniform":
+                idxs = np.linspace(0, n - 1, num_frames, dtype=int)
+            elif mode == "random":
+                start = np.random.randint(0, max(1, n - num_frames + 1))
+                idxs = range(start, start + num_frames)
+        else:
+            idxs = list(range(n)) + [n - 1] * (num_frames - n)
+
+        return [frame_paths[i] for i in idxs]
