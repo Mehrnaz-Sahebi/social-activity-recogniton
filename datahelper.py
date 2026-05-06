@@ -49,6 +49,7 @@ class DataHelper:
         self.sequences = []
         self._load_annotations()
 
+
     # def _load_annotations(self):
     #     csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
     #     all_annotations = []
@@ -121,6 +122,7 @@ class DataHelper:
     #
     #     self.annotations = all_annotations_df
 
+
     def _load_annotations(self):
         csv_path = os.path.join(self.annotations_dir, "social_cad_annotations.csv")
         all_annotations = []
@@ -134,7 +136,10 @@ class DataHelper:
                 path = os.path.join(self.annotations_dir, file)
                 df = pd.read_csv(path, sep="\t", names=cols)
                 df["sequence"] = seq_id
+
+                # all preprocessing is now inside preprocess_annotation
                 df = self.preprocess_annotation(df)
+
                 all_annotations.append(df)
                 self.sequences.append(seq_id)
 
@@ -147,11 +152,7 @@ class DataHelper:
             # -------------------------------
             # SEQUENCE LENGTH NORMALIZATION
             # -------------------------------
-            # remove the N/A class first (assuming it's coded as 1)
-            na_class = 1
-            all_annotations_df = all_annotations_df[
-                all_annotations_df["action"] != na_class
-                ]
+            # NOTE: class 1 rows are already removed in preprocess_annotation
 
             # compute sequence lengths (length = max frame number)
             seq_lengths = all_annotations_df.groupby("sequence")["frame"].max()
@@ -199,6 +200,7 @@ class DataHelper:
 
         else:
             all_annotations_df = pd.read_csv(csv_path)
+            # N/A class (1) was already removed on creation, but keep this for safety
             all_annotations_df = all_annotations_df[all_annotations_df["action"] != 1]
             for seq_id, _ in all_annotations_df.groupby("sequence"):
                 self.sequences.append(seq_id)
@@ -260,7 +262,7 @@ class DataHelper:
         frames_paths.sort(
             key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
         )
-        print(f"Frame paths for clip {clip_id}: {len(frames_paths)} were found.")
+        print(f"Frame paths for clip {clip_id}: {len(frames_paths)} were found. This is seq {seq_id} and frame {frame_num}")
         return frame_num, frames_paths
 
     def get_detection_predictions(self):
@@ -287,30 +289,40 @@ class DataHelper:
         """
         # image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         # image = image.astype("float32") / 255.0
-        # # img = cv2.resize(img, (new_W, new_H))
         # mean = [0.485, 0.456, 0.406]
         # std = [0.229, 0.224, 0.225]
-        #
         # image = (image - mean) / std
         return image
 
     def preprocess_annotation(self, df):
         """
-        Converts annotation columns into consistent numerical types.
+        Full preprocessing of a single sequence's annotations.
+
+        Steps:
+            - fix dtypes
+            - remove frames where action == 1 (N/A class)
+              and remove all rows with the same (sequence, frame)
+            - remove frames where any coordinate < 0
+              and remove all rows with the same (sequence, frame)
+            - shift remaining action classes: 2→1, 3→2, ..., 6→5
+            - rescale x1, y1, x2, y2 to [0, 100] per sequence using image size
 
         Parameters
         ----------
         df : pandas.DataFrame
-            Raw annotations.
+            Raw annotations for one sequence.
 
         Returns
         -------
         pandas.DataFrame
-            Cleaned and typed annotation DataFrame.
+            Cleaned and normalized annotation DataFrame.
         """
 
         df = df.copy()
 
+        # -------------------------------------------------------
+        # 1) Fix types
+        # -------------------------------------------------------
         df = df.astype({
             "frame": "int64",
             "x1": "float64",
@@ -324,4 +336,64 @@ class DataHelper:
             "sequence": "int64",
         })
 
+        # -------------------------------------------------------
+        # 2) Remove frames containing action == 1
+        #    AND remove all rows with the same (sequence, frame)
+        # -------------------------------------------------------
+        na_mask = df["action"] == 1
+        if na_mask.any():
+            bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
+            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+
+            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+            keep_mask = ~full_index.isin(bad_frame_index)
+            df = df.loc[keep_mask].reset_index(drop=True)
+
+        # -------------------------------------------------------
+        # 3) Remove ANY frame that contains negative coords
+        #    same logic: drop entire (sequence, frame)
+        # -------------------------------------------------------
+        coord_cols = ["x1", "y1", "x2", "y2"]
+        neg_mask = (df[coord_cols] < 0).any(axis=1)
+
+        if neg_mask.any():
+            bad_frames = df.loc[neg_mask, ["sequence", "frame"]].drop_duplicates()
+            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+
+            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+            keep_mask = ~full_index.isin(bad_frame_index)
+            df = df.loc[keep_mask].reset_index(drop=True)
+
+        # -------------------------------------------------------
+        # 4) Now shift action labels:
+        #    Remaining classes were 2..6 → subtract 1 → 1..5
+        # -------------------------------------------------------
+        df["action"] = df["action"] - 1
+
+        # -------------------------------------------------------
+        # 5) Rescale coordinates to [0, 100] per sequence
+        # -------------------------------------------------------
+        seq_id = int(df["sequence"].iloc[0])
+        seq_dir = os.path.join(self.sequences_dir, f"seq{seq_id:02d}")
+
+        # load a sample frame from this sequence
+        frame_sample = int(df["frame"].iloc[0])
+        frame_path = os.path.join(seq_dir, f"frame{frame_sample:04d}.jpg")
+
+        img = cv2.imread(frame_path)
+        if img is None:
+            logging.warning(
+                f"Could not read image for sequence {seq_id} at {frame_path}; "
+                f"skipping coordinate scaling for this sequence."
+            )
+            return df
+
+        height, width = img.shape[:2]
+
+        df["x1"] = (df["x1"] / width) * 100.0
+        df["x2"] = (df["x2"] / width) * 100.0
+        df["y1"] = (df["y1"] / height) * 100.0
+        df["y2"] = (df["y2"] / height) * 100.0
+
         return df
+

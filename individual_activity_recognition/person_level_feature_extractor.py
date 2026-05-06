@@ -56,10 +56,10 @@ class PersonFeatureExtractor(nn.Module):
     def forward(self, f4, c5, boxes):
         B = f4.size(0)
         feature_map_h, feature_map_w = f4.shape[-2:]
-        img_h, img_w = 480, 720  # <-- actual frame size
+        img_h, img_w = 100, 100  # <-- actual frame size
 
         # correct spatial scale for I3D Mixed_4f
-        spatial_scale = feature_map_w / img_w  # 14 / 720 ≈ 0.0194
+        spatial_scale = feature_map_w / img_w  # 14 / 100
 
         roi_list = []
         for b_idx, per_img_boxes in enumerate(boxes):
