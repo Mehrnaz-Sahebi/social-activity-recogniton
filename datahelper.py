@@ -157,7 +157,7 @@ class DataHelper:
             # compute sequence lengths (length = max frame number)
             seq_lengths = all_annotations_df.groupby("sequence")["frame"].max()
             min_len = seq_lengths.min()
-            max_allowed_len = 2 * min_len
+            max_allowed_len = 10 * min_len
 
             print(f"Shortest sequence length: {min_len}")
             print(f"Max allowed sequence length: {max_allowed_len}")
