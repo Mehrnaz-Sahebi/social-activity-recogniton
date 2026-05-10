@@ -8,7 +8,8 @@ import torch
 from tqdm import tqdm
 import torchvision.transforms as T
 from torch.utils.data import DataLoader, random_split
-
+from torch.utils.data import Subset
+import numpy as np
 import conf
 import paths
 from datahelper import DataHelper
@@ -91,9 +92,37 @@ def collate_fn(batch):
     }
 
 
-train_size = int(0.8 * len(dataset))
-test_size = len(dataset) - train_size
-train_ds, test_ds = random_split(dataset, [train_size, test_size], generator=torch.Generator().manual_seed(42))
+annotations_df = datahelper.annotations
+
+# get all unique sequences
+unique_sequences = annotations_df["sequence"].unique()
+
+# reproducible shuffle
+rng = np.random.default_rng(42)
+rng.shuffle(unique_sequences)
+
+split_idx = int(0.8 * len(unique_sequences))
+
+train_sequences = set(unique_sequences[:split_idx])
+test_sequences = set(unique_sequences[split_idx:])
+
+# map dataset indices to sequences
+train_indices = []
+test_indices = []
+
+for idx in range(len(dataset)):
+    seq = annotations_df.iloc[idx]["sequence"]
+
+    if seq in train_sequences:
+        train_indices.append(idx)
+    else:
+        test_indices.append(idx)
+
+train_ds = Subset(dataset, train_indices)
+test_ds = Subset(dataset, test_indices)
+
+
+
 
 train_loader = DataLoader(train_ds, batch_size=conf.BATCH_SIZE, shuffle=True,
                           num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
@@ -103,8 +132,10 @@ test_loader = DataLoader(test_ds, batch_size=conf.BATCH_SIZE, shuffle=False,
                          num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
                          collate_fn=collate_fn)
 
-print(f"Train samples: {len(train_ds)}")
-print(f"Test samples:  {len(test_ds)}")
+print(f"Train sequences: {len(train_sequences)}")
+print(f"Test sequences: {len(test_sequences)}")
+print(f"Train clips: {len(train_indices)}")
+print(f"Test clips: {len(test_indices)}")
 print("--------------------------------------------------------------\n")
 
 
