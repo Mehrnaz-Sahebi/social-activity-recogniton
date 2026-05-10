@@ -66,15 +66,7 @@ dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=16, transform=tr
 print(f"Dataset loaded: {len(dataset)} clips.")
 print(f"Sample keys: {dataset[0].keys()}")
 
-summary = {
-    "num_samples": len(dataset),
-    "num_classes": conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES,
-    "sequences_dir": paths.SEQUENCES_DIR,
-    "annotations_dir": paths.SOCIAL_CAD_ANNOTATIONS_DIR,
-    "transform": "Resize(224x224) + Normalize"
-}
-with open(os.path.join(LOGS_DIR, "dataset_summary.json"), "w") as f:
-    json.dump(summary, f, indent=4)
+
 
 print("Dataset summary saved.\n")
 
@@ -121,8 +113,30 @@ for idx in range(len(dataset)):
 train_ds = Subset(dataset, train_indices)
 test_ds = Subset(dataset, test_indices)
 
+print(f"Train sequences: {len(train_sequences)}")
+print(f"Test sequences: {len(test_sequences)}")
+print(f"Train clips: {len(train_indices)}")
+print(f"Test clips: {len(test_indices)}")
 
+summary = {
+    "num_samples": len(dataset),
+    "num_classes": conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES,
 
+    # sequence-aware split info
+    "num_train_sequences": len(train_sequences),
+    "num_test_sequences": len(test_sequences),
+    "num_train_clips": len(train_indices),
+    "num_test_clips": len(test_indices),
+
+    "sequences_dir": paths.SEQUENCES_DIR,
+    "annotations_dir": paths.SOCIAL_CAD_ANNOTATIONS_DIR,
+    "transform": "Resize(224x224) + Normalize"
+}
+
+with open(os.path.join(LOGS_DIR, "dataset_summary.json"), "w") as f:
+    json.dump(summary, f, indent=4)
+
+print("Dataset summary saved.\n")
 
 train_loader = DataLoader(train_ds, batch_size=conf.BATCH_SIZE, shuffle=True,
                           num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
@@ -132,10 +146,6 @@ test_loader = DataLoader(test_ds, batch_size=conf.BATCH_SIZE, shuffle=False,
                          num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
                          collate_fn=collate_fn)
 
-print(f"Train sequences: {len(train_sequences)}")
-print(f"Test sequences: {len(test_sequences)}")
-print(f"Train clips: {len(train_indices)}")
-print(f"Test clips: {len(test_indices)}")
 print("--------------------------------------------------------------\n")
 
 
