@@ -9,7 +9,7 @@ class PersonClassifier(nn.Module):
         self.mlp = nn.Sequential(
             nn.Linear(input_dim, 512),
             nn.ReLU(),
-            nn.Dropout(0.3),
+            nn.Dropout(0.5),
             nn.Linear(512, num_classes)
         )
 
