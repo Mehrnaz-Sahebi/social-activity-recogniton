@@ -5,7 +5,7 @@ from conf import NUM_INDIVIDUAL_ACTIVITY_CLASSES
 
 
 class PersonClassifier(nn.Module):
-    def __init__(self, input_dim=1024, num_classes=NUM_INDIVIDUAL_ACTIVITY_CLASSES, dropout=conf.DROPOUT):
+    def __init__(self, num_classes, input_dim=1024, dropout=conf.DROPOUT):
         super().__init__()
         self.mlp = nn.Sequential(
             nn.Linear(input_dim, 512),

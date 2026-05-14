@@ -158,7 +158,7 @@ if conf.TRAIN_MODE == "with_context":
 elif conf.TRAIN_MODE == "without_context":
     model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=False).to(device)
 elif conf.TRAIN_MODE == "end_to_end":
-    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=True).to(device)
+    model = IndividualActivityRecognitionModel(use_context=False, predict_group=True).to(device)
 else:
     raise ValueError(f"Invalid train_mode: {conf.TRAIN_MODE}")
 

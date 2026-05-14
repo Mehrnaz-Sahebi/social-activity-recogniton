@@ -10,9 +10,10 @@ from individual_activity_recognition.group_activity_classifier import GroupClass
 class IndividualActivityRecognitionModel(nn.Module):
     def __init__(
         self,
-        num_classes,
         use_context,
         predict_group,
+        num_person_classes = conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES,
+        num_group_classes = conf.NUM_GROUP_ACTIVITY_CLASSES,
         feat4_dim=1024,
         feat5_dim=2048,
         dropout=conf.DROPOUT,
@@ -33,10 +34,10 @@ class IndividualActivityRecognitionModel(nn.Module):
             nn.Dropout(dropout),
         )
 
-        self.person_clf = PersonClassifier(feat4_dim, num_classes)
+        self.person_clf = PersonClassifier(num_classes=num_person_classes, input_dim=feat4_dim)
 
         if self.predict_group:
-            self.group_clf = GroupClassifier(feat4_dim)
+            self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
 
     def forward(self, x, boxes):
 
