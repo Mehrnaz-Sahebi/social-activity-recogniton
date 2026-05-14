@@ -23,14 +23,15 @@ NUM_EPOCHS = 100
 
 
 ## training
-# train_mode = "without_context"
-# train_mode = "with_context"
-train_mode = "end_to_end"
-group_loss_factor = 1.0
+# TRAIN_MODE = "without_context"
+# TRAIN_MODE = "with_context"
+TRAIN_MODE = "end_to_end"
+GROUP_LOSS_FACTOR = 1.0
 
 WEIGHT_DECAY = 1e-4
 LEARNING_RATE = 1e-4
 PATIENCE = 10
+DROPOUT = 0.5
 
 SAVE_MODEL_EVERY = 500    # save every N training batches
 SAVE_MODEL_EPOCH = True       # save at end of epoch

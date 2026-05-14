@@ -1,5 +1,6 @@
 import torch.nn as nn
 
+import conf
 from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtractor
 from individual_activity_recognition.individual_activity_classifier import PersonClassifier
 from individual_activity_recognition.person_level_feature_extractor import PersonFeatureExtractor
@@ -14,7 +15,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         predict_group,
         feat4_dim=1024,
         feat5_dim=2048,
-        dropout=0.5,
+        dropout=conf.DROPOUT,
     ):
         super().__init__()
 

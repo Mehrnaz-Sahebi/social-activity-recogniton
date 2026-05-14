@@ -1,7 +1,8 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from torchvision.ops import roi_align
+
+import conf
 
 
 class PersonFeatureExtractor(nn.Module):
@@ -9,9 +10,8 @@ class PersonFeatureExtractor(nn.Module):
         self,
         roi_size=5,
         feat4_dim=1024,
-        feat5_dim=2048,
         heads=4,
-        dropout=0.5,
+        dropout=conf.DROPOUT,
         alpha=1.0
     ):
         super().__init__()

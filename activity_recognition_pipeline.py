@@ -153,14 +153,14 @@ print("--------------------------------------------------------------\n")
 # ============================================================
 #                     4. MODEL + OPTIMIZER
 # ============================================================
-if conf.train_mode == "with_context":
+if conf.TRAIN_MODE == "with_context":
     model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=True, predict_group=False).to(device)
-elif conf.train_mode == "without_context":
+elif conf.TRAIN_MODE == "without_context":
     model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=False).to(device)
-elif conf.train_mode == "end_to_end":
+elif conf.TRAIN_MODE == "end_to_end":
     model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=True).to(device)
 else:
-    raise ValueError(f"Invalid train_mode: {conf.train_mode}")
+    raise ValueError(f"Invalid train_mode: {conf.TRAIN_MODE}")
 
 for p in model.i3d_feature_extractor.parameters():
     p.requires_grad = False
@@ -222,9 +222,9 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
 
         person_loss = person_criterion(person_logits, person_labels)
 
-        if conf.train_mode == "end_to_end":
+        if conf.TRAIN_MODE == "end_to_end":
             group_loss = group_criterion(group_logits, group_labels)
-            loss = person_loss + conf.group_loss_factor * group_loss
+            loss = person_loss + conf.GROUP_LOSS_FACTOR * group_loss
         else:
             loss = person_loss
 
@@ -244,7 +244,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
         # ------------------------
         # GROUP METRICS
         # ------------------------
-        if conf.train_mode == "end_to_end":
+        if conf.TRAIN_MODE == "end_to_end":
             group_preds = group_logits.argmax(dim=1)
 
             train_group_correct += (group_preds == group_labels).sum().item()
@@ -273,7 +273,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
     train_person_acc = train_person_correct / train_person_total
     train_person_loss = train_person_loss_sum / len(train_loader)
 
-    if conf.train_mode == "end_to_end":
+    if conf.TRAIN_MODE == "end_to_end":
         train_group_acc = train_group_correct / train_group_total
         train_group_loss = train_group_loss_sum / len(train_loader)
 
@@ -313,7 +313,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
             test_person_correct += (person_preds == person_labels).sum().item()
             test_person_total += person_labels.size(0)
 
-            if conf.train_mode == "end_to_end":
+            if conf.TRAIN_MODE == "end_to_end":
                 group_loss = group_criterion(group_logits, group_labels)
                 test_group_loss_sum += group_loss.item()
 
@@ -325,7 +325,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
     test_person_acc = test_person_correct / test_person_total
     test_person_loss = test_person_loss_sum / len(test_loader)
 
-    if conf.train_mode == "end_to_end":
+    if conf.TRAIN_MODE == "end_to_end":
         test_group_acc = test_group_correct / test_group_total
         test_group_loss = test_group_loss_sum / len(test_loader)
 
@@ -338,7 +338,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
     print(f"Person Train Loss: {train_person_loss:.4f} | Person Train Acc: {train_person_acc:.4f}")
     print(f"Person Test  Loss: {test_person_loss:.4f} | Person Test  Acc: {test_person_acc:.4f}")
 
-    if conf.train_mode == "end_to_end":
+    if conf.TRAIN_MODE == "end_to_end":
         print(f"Group  Train Loss: {train_group_loss:.4f} | Group  Train Acc: {train_group_acc:.4f}")
         print(f"Group  Test  Loss: {test_group_loss:.4f} | Group  Test  Acc: {test_group_acc:.4f}")
 
