@@ -18,7 +18,6 @@ class PersonFeatureExtractor(nn.Module):
 
         self.roi_size = roi_size
         self.feat4_dim = feat4_dim
-        self.feat5_dim = feat5_dim
         self.alpha = alpha
         self.dropout = nn.Dropout(dropout)
 
@@ -52,16 +51,6 @@ class PersonFeatureExtractor(nn.Module):
             nn.Dropout(dropout),
         )
 
-        # ============================================================
-        # 3️⃣  Global Context projection (2048→1024)
-        # ============================================================
-        self.context_proj = nn.Sequential(
-            nn.Linear(feat5_dim, feat4_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(feat4_dim, feat4_dim),
-            nn.Dropout(dropout),
-        )
 
         # ============================================================
         # (Optional) Cross‑Attention block for later experiments
@@ -75,7 +64,7 @@ class PersonFeatureExtractor(nn.Module):
         # ⚠️ Currently unused in forward(), but kept for future use.
 
 
-    def forward(self, f4, c5, boxes):
+    def forward(self, f4, boxes):
         """
         Args:
             f4: [B, 1024, H, W]  feature map from Mixed_4f (I3D)
@@ -155,15 +144,9 @@ class PersonFeatureExtractor(nn.Module):
         # ============================================================
         # Global Context pooling
         # ============================================================
-        g = c5.mean(dim=[2, 3, 4])      # [B,2048]
-        global_ctx = self.context_proj(g)  # [B,1024]
         batch_indices = rois[:, 0].long()
-        g_expanded = global_ctx[batch_indices]  # [N,1024]
 
         # ============================================================
         # Output fused features
         # ============================================================
-        # Currently: additive fusion of context
-        fused = person_feats
-
-        return fused
+        return batch_indices, person_feats

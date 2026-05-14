@@ -3,17 +3,59 @@ import torch.nn as nn
 from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtractor
 from individual_activity_recognition.individual_activity_classifier import PersonClassifier
 from individual_activity_recognition.person_level_feature_extractor import PersonFeatureExtractor
+from individual_activity_recognition.group_activity_classifier import GroupClassifier
 
-# a class which puts the person level feature extractor and the classifier together
+
 class IndividualActivityRecognitionModel(nn.Module):
-    def __init__(self, num_classes):
+    def __init__(
+        self,
+        num_classes,
+        use_context,
+        predict_group,
+        feat4_dim=1024,
+        feat5_dim=2048,
+        dropout=0.5,
+    ):
         super().__init__()
+
+        self.use_context = use_context
+        self.predict_group = predict_group
+
         self.i3d_feature_extractor = I3DFeatureExtractor()
         self.person_extract = PersonFeatureExtractor()
-        self.clf = PersonClassifier(1024, num_classes)
+
+        self.context_proj = nn.Sequential(
+            nn.Linear(feat5_dim, feat4_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(feat4_dim, feat4_dim),
+            nn.Dropout(dropout),
+        )
+
+        self.person_clf = PersonClassifier(feat4_dim, num_classes)
+
+        if self.predict_group:
+            self.group_clf = GroupClassifier(feat4_dim)
 
     def forward(self, x, boxes):
+
         f4, c5, center = self.i3d_feature_extractor(x)
-        person_feats = self.person_extract(f4, c5, boxes)
-        logits = self.clf(person_feats)
-        return logits
+
+        batch_indices, person_feats = self.person_extract(f4, boxes)
+
+        g = c5.mean(dim=[2, 3, 4])  # [B,2048]
+        global_ctx = self.context_proj(g)  # [B,1024]
+
+        if self.use_context:
+            g_expanded = global_ctx[batch_indices]
+            fused = person_feats + g_expanded
+        else:
+            fused = person_feats
+
+        person_logits = self.person_clf(fused)
+
+        group_logits = None
+        if self.predict_group:
+            group_logits = self.group_clf(global_ctx)
+
+        return person_logits, group_logits

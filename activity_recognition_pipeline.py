@@ -80,7 +80,8 @@ def collate_fn(batch):
         "frames": batched_frames,
         "annotations": ann,
         "batch_boxes_list": [a["boxes"] for a in ann],
-        "batch_actions_list": [a["actions"] for a in ann]
+        "batch_actions_list": [a["person_actions"] for a in ann],
+        "batch_group_activities_list": [a["group_activity"] for a in ann],
     }
 
 
@@ -152,14 +153,21 @@ print("--------------------------------------------------------------\n")
 # ============================================================
 #                     4. MODEL + OPTIMIZER
 # ============================================================
-model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES).to(device)
+if conf.train_mode == "with_context":
+    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=True, predict_group=False).to(device)
+elif conf.train_mode == "without_context":
+    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=False).to(device)
+elif conf.train_mode == "end_to_end":
+    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=True).to(device)
+else:
+    raise ValueError(f"Invalid train_mode: {conf.train_mode}")
 
 for p in model.i3d_feature_extractor.parameters():
     p.requires_grad = False
 
 optimizer = torch.optim.Adam(model.parameters(), lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
-criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
-
+person_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
+group_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 
 # ============================================================
 #                  RESUME CHECKPOINT LOADING
@@ -182,11 +190,6 @@ if RESUME_FROM is not None and os.path.isfile(RESUME_FROM):
 
     print(f"[Resume] Resuming from epoch {epoch_start} | batch {batch_counter} | best_acc {best_acc:.4f}\n")
 # ==========================
-
-
-# ============================================================
-#                         5. TRAINING
-# ============================================================
 TRAIN_LOG = []
 
 print("=== Training Started ===\n")
@@ -194,9 +197,14 @@ print("=== Training Started ===\n")
 for epoch in range(epoch_start, conf.NUM_EPOCHS):
 
     model.train()
-    train_correct = 0
-    train_total = 0
-    train_loss_sum = 0
+
+    train_person_correct = 0
+    train_person_total = 0
+    train_person_loss_sum = 0
+
+    train_group_correct = 0
+    train_group_total = 0
+    train_group_loss_sum = 0
 
     for batch_idx, batch in enumerate(tqdm(train_loader, desc=f"Epoch {epoch+1}")):
 
@@ -204,20 +212,44 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
 
         frames = batch["frames"].to(device)
         boxes = [b.to(device) for b in batch["batch_boxes_list"]]
-        actions = [a.to(device) for a in batch["batch_actions_list"]]
-        labels = torch.cat(actions, 0) - 1
+        person_actions = [a.to(device) for a in batch["batch_actions_list"]]
+        group_actions = [a.to(device) for a in batch["batch_group_activities_list"]]
 
-        logits = model(frames, boxes)
-        loss = criterion(logits, labels)
+        person_labels = torch.cat(person_actions, 0) - 1
+        group_labels = torch.cat(group_actions, 0) - 1
 
-        preds = logits.argmax(dim=1)
-        train_correct += (preds == labels).sum().item()
-        train_total += labels.size(0)
-        train_loss_sum += loss.item()
+        person_logits, group_logits = model(frames, boxes)
+
+        person_loss = person_criterion(person_logits, person_labels)
+
+        if conf.train_mode == "end_to_end":
+            group_loss = group_criterion(group_logits, group_labels)
+            loss = person_loss + conf.group_loss_factor * group_loss
+        else:
+            loss = person_loss
 
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
+
+        # ------------------------
+        # PERSON METRICS
+        # ------------------------
+        person_preds = person_logits.argmax(dim=1)
+
+        train_person_correct += (person_preds == person_labels).sum().item()
+        train_person_total += person_labels.size(0)
+        train_person_loss_sum += person_loss.item()
+
+        # ------------------------
+        # GROUP METRICS
+        # ------------------------
+        if conf.train_mode == "end_to_end":
+            group_preds = group_logits.argmax(dim=1)
+
+            train_group_correct += (group_preds == group_labels).sum().item()
+            train_group_total += group_labels.size(0)
+            train_group_loss_sum += group_loss.item()
 
         # ===== CHECKPOINT EVERY N BATCHES =====
         if ENABLE_CHECKPOINTS and batch_counter % SAVE_MODEL_EVERY == 0:
@@ -234,76 +266,80 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
             torch.save(checkpoint, ckpt_path)
             print(f"[Checkpoint] Saved training state at {ckpt_path}")
 
-    train_acc = train_correct / train_total
-    train_loss = train_loss_sum / len(train_loader)
+    # =========================
+    # TRAIN METRICS
+    # =========================
+
+    train_person_acc = train_person_correct / train_person_total
+    train_person_loss = train_person_loss_sum / len(train_loader)
+
+    if conf.train_mode == "end_to_end":
+        train_group_acc = train_group_correct / train_group_total
+        train_group_loss = train_group_loss_sum / len(train_loader)
 
     # ------------------------------------------
     # TEST PHASE
     # ------------------------------------------
+
     model.eval()
-    test_correct = 0
-    test_total = 0
-    test_loss_sum = 0
+
+    test_person_correct = 0
+    test_person_total = 0
+    test_person_loss_sum = 0
+
+    test_group_correct = 0
+    test_group_total = 0
+    test_group_loss_sum = 0
 
     with torch.no_grad():
         for batch in test_loader:
+
             frames = batch["frames"].to(device)
             boxes = [b.to(device) for b in batch["batch_boxes_list"]]
-            actions = [a.to(device) for a in batch["batch_actions_list"]]
-            labels = torch.cat(actions, 0) - 1
 
-            logits = model(frames, boxes)
-            test_loss_sum += criterion(logits, labels).item()
+            person_actions = [a.to(device) for a in batch["batch_actions_list"]]
+            group_actions = [a.to(device) for a in batch["batch_group_activities_list"]]
 
-            preds = logits.argmax(dim=1)
-            test_correct += (preds == labels).sum().item()
-            test_total += labels.size(0)
+            person_labels = torch.cat(person_actions, 0) - 1
+            group_labels = torch.cat(group_actions, 0) - 1
 
-    test_acc = test_correct / test_total
-    test_loss = test_loss_sum / len(test_loader)
+            person_logits, group_logits = model(frames, boxes)
+
+            person_loss = person_criterion(person_logits, person_labels)
+            test_person_loss_sum += person_loss.item()
+
+            person_preds = person_logits.argmax(dim=1)
+
+            test_person_correct += (person_preds == person_labels).sum().item()
+            test_person_total += person_labels.size(0)
+
+            if conf.train_mode == "end_to_end":
+                group_loss = group_criterion(group_logits, group_labels)
+                test_group_loss_sum += group_loss.item()
+
+                group_preds = group_logits.argmax(dim=1)
+
+                test_group_correct += (group_preds == group_labels).sum().item()
+                test_group_total += group_labels.size(0)
+
+    test_person_acc = test_person_correct / test_person_total
+    test_person_loss = test_person_loss_sum / len(test_loader)
+
+    if conf.train_mode == "end_to_end":
+        test_group_acc = test_group_correct / test_group_total
+        test_group_loss = test_group_loss_sum / len(test_loader)
+
+    # =========================
+    # PRINT RESULTS
+    # =========================
 
     print(f"\nEpoch {epoch+1}/{conf.NUM_EPOCHS}")
-    print(f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f}")
-    print(f"Test  Loss: {test_loss:.4f} | Test  Acc: {test_acc:.4f}")
+
+    print(f"Person Train Loss: {train_person_loss:.4f} | Person Train Acc: {train_person_acc:.4f}")
+    print(f"Person Test  Loss: {test_person_loss:.4f} | Person Test  Acc: {test_person_acc:.4f}")
+
+    if conf.train_mode == "end_to_end":
+        print(f"Group  Train Loss: {train_group_loss:.4f} | Group  Train Acc: {train_group_acc:.4f}")
+        print(f"Group  Test  Loss: {test_group_loss:.4f} | Group  Test  Acc: {test_group_acc:.4f}")
+
     print("--------------------------------------------------------------\n")
-
-    TRAIN_LOG.append({
-        "epoch": epoch+1,
-        "train_loss": train_loss,
-        "train_acc": train_acc,
-        "test_loss": test_loss,
-        "test_acc": test_acc,
-        "time": time.time()
-    })
-
-    # ===== SAVE EPOCH CHECKPOINT =====
-    if ENABLE_CHECKPOINTS and SAVE_MODEL_EPOCH:
-        ckpt_path = os.path.join(WEIGHTS_DIR, f"epoch_{epoch+1}.pth")
-
-        checkpoint = {
-            "model": model.state_dict(),
-            "optimizer": optimizer.state_dict(),
-            "epoch": epoch,
-            "batch_counter": batch_counter,
-            "best_acc": best_acc
-        }
-
-        torch.save(checkpoint, ckpt_path)
-        print(f"[Checkpoint] Saved epoch training state at {ckpt_path}")
-
-    # Save best model (weights only)
-    if test_acc > best_acc:
-        best_acc = test_acc
-        torch.save(model.state_dict(), os.path.join(WEIGHTS_DIR, "best_model.pth"))
-        print("New best model saved!\n")
-
-
-# ============================================================
-#                SAVE TRAINING CURVE + LOG
-# ============================================================
-with open(os.path.join(LOGS_DIR, "training_log.json"), "w") as f:
-    json.dump(TRAIN_LOG, f, indent=4)
-
-print("Training complete. Logs and weights saved.")
-print(f"Run folder: {SAVE_ROOT}")
-print("==============================================================")

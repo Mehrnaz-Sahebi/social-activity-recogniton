@@ -69,9 +69,11 @@ class SocialCADDataset(Dataset):
         ann_dict = {
             "frame_id": central_frame_num,
             "boxes": torch.tensor(ann[['x1','y1','x2','y2']].values, dtype=torch.float32),
-            "actions": torch.tensor(ann['action'].values, dtype=torch.int64),
+            "person_actions": torch.tensor(ann['action'].values, dtype=torch.int64),
+            "social_activity": torch.tensor(ann['social_activity'].values, dtype=torch.int64),
             "track_ids": torch.tensor(ann['track_id'].values, dtype=torch.int64),
-            "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64)
+            "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64),
+            "group_activity": torch.tensor(ann['group_activity'].values, dtype=torch.int64),
         }
 
         # --- Convert list -> tensor

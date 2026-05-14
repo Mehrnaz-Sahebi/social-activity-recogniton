@@ -7,9 +7,11 @@ cols = [
                 "action",
                 "social_activity",
                 "track_id",
-                "group_id"
+                "group_id",
+                "group_activity",
             ]
 NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
+NUM_GROUP_ACTIVITY_CLASSES = 5
 
 # individual activity recognition
 ## original_dataloader config
@@ -21,6 +23,11 @@ NUM_EPOCHS = 100
 
 
 ## training
+# train_mode = "without_context"
+# train_mode = "with_context"
+train_mode = "end_to_end"
+group_loss_factor = 1.0
+
 WEIGHT_DECAY = 1e-4
 LEARNING_RATE = 1e-4
 PATIENCE = 10
@@ -29,3 +36,4 @@ SAVE_MODEL_EVERY = 500    # save every N training batches
 SAVE_MODEL_EPOCH = True       # save at end of epoch
 ENABLE_CHECKPOINTS = True     # turn ON/OFF model saving
 RESUME_FROM = None
+
