@@ -154,9 +154,9 @@ print("--------------------------------------------------------------\n")
 #                     4. MODEL + OPTIMIZER
 # ============================================================
 if conf.TRAIN_MODE == "with_context":
-    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=True, predict_group=False).to(device)
+    model = IndividualActivityRecognitionModel(use_context=True, predict_group=False).to(device)
 elif conf.TRAIN_MODE == "without_context":
-    model = IndividualActivityRecognitionModel(conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES, use_context=False, predict_group=False).to(device)
+    model = IndividualActivityRecognitionModel(use_context=False, predict_group=False).to(device)
 elif conf.TRAIN_MODE == "end_to_end":
     model = IndividualActivityRecognitionModel(use_context=False, predict_group=True).to(device)
 else:

@@ -190,6 +190,22 @@ class DataHelper:
             print("Frames per sequence after trimming:")
             print(seq_lengths_after.to_string())
             # -------------------------------
+            # -------------------------------
+            # COLLECTIVE ACTIVITY
+            # -------------------------------
+            # For each (sequence, frame), find the most frequent action
+            collective_activity = (
+                all_annotations_df.groupby(["sequence", "frame"])["action"]
+                .agg(lambda x: x.value_counts().idxmax())
+                .reset_index(name="collective_activity")
+            )
+
+            # merge back into dataframe
+            all_annotations_df = all_annotations_df.merge(
+                collective_activity,
+                on=["sequence", "frame"],
+                how="left",
+            )
 
             all_annotations_df.to_csv(csv_path, index=False)
 

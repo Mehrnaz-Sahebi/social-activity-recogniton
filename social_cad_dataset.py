@@ -73,7 +73,7 @@ class SocialCADDataset(Dataset):
             "social_activity": torch.tensor(ann['social_activity'].values, dtype=torch.int64),
             "track_ids": torch.tensor(ann['track_id'].values, dtype=torch.int64),
             "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64),
-            "group_activity": torch.tensor(ann['group_activity'].values, dtype=torch.int64),
+            "group_activity": torch.tensor(ann['collective_activity'].values, dtype=torch.int64),
         }
 
         # --- Convert list -> tensor
