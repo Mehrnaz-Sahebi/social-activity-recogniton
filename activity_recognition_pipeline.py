@@ -223,7 +223,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
 
         if conf.TRAIN_MODE == "end_to_end":
             group_loss = group_criterion(group_logits, group_labels)
-            loss = person_loss + conf.GROUP_LOSS_FACTOR * group_loss
+            loss = conf.PERSON_LOSS_FACTOR * person_loss +  group_loss
         else:
             loss = person_loss
 

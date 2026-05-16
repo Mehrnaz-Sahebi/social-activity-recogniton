@@ -12,7 +12,7 @@ class PersonFeatureExtractor(nn.Module):
         feat4_dim=1024,
         heads=4,
         dropout=conf.DROPOUT,
-        alpha=1.0
+        alpha=0.5
     ):
         super().__init__()
 

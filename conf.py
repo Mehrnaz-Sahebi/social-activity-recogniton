@@ -15,7 +15,7 @@ NUM_GROUP_ACTIVITY_CLASSES = 5
 
 # individual activity recognition
 ## original_dataloader config
-BATCH_SIZE = 2
+BATCH_SIZE = 4
 SHUFFLE = True
 NUM_WORKERS = 4
 PIN_MEMORY = True
@@ -26,11 +26,11 @@ NUM_EPOCHS = 100
 # TRAIN_MODE = "without_context"
 # TRAIN_MODE = "with_context"
 TRAIN_MODE = "end_to_end"
-GROUP_LOSS_FACTOR = 1.0
+PERSON_LOSS_FACTOR = 10
 
 WEIGHT_DECAY = 1e-4
-LEARNING_RATE = 1e-4
-PATIENCE = 10
+LEARNING_RATE = 1e-5
+PATIENCE = 5
 DROPOUT = 0.5
 
 SAVE_MODEL_EVERY = 500    # save every N training batches
