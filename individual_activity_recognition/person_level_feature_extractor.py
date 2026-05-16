@@ -40,6 +40,8 @@ class PersonFeatureExtractor(nn.Module):
         self.norm1 = nn.LayerNorm(feat4_dim)
         self.norm2 = nn.LayerNorm(feat4_dim)
 
+        self.token_attn = nn.Linear(feat4_dim, 1)
+
         # ============================================================
         # 2️⃣  Feed-forward MLP block with α-scaled residuals
         # ============================================================
@@ -139,7 +141,12 @@ class PersonFeatureExtractor(nn.Module):
         tokens_out = self.dropout(tokens_out)
 
         # Token pooling (mean across 25 tokens)
-        person_feats = tokens_out.mean(dim=1)  # [N,1024]
+        # compute attention weights
+        attn_scores = self.token_attn(tokens_out)  # [N,25,1]
+        attn_weights = torch.softmax(attn_scores, dim=1)
+
+        # weighted sum
+        person_feats = (tokens_out * attn_weights).sum(dim=1)  # [N,1024]
 
         # ============================================================
         # Global Context pooling
