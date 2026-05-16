@@ -216,10 +216,9 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
         group_actions = [a.to(device) for a in batch["batch_group_activities_list"]]
 
         person_labels = torch.cat(person_actions, 0) - 1
-        group_labels = torch.cat(group_actions, 0) - 1
+        group_labels = torch.stack([g[0] for g in group_actions]).to(device) - 1
 
         person_logits, group_logits = model(frames, boxes)
-
         person_loss = person_criterion(person_logits, person_labels)
 
         if conf.TRAIN_MODE == "end_to_end":
@@ -301,7 +300,7 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
             group_actions = [a.to(device) for a in batch["batch_group_activities_list"]]
 
             person_labels = torch.cat(person_actions, 0) - 1
-            group_labels = torch.cat(group_actions, 0) - 1
+            group_labels = torch.stack([g[0] for g in group_actions]).to(device) - 1
 
             person_logits, group_logits = model(frames, boxes)
 
