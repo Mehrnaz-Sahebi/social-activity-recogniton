@@ -387,7 +387,7 @@ class DataHelper:
         df["action"] = df["action"] - 1
 
         # -------------------------------------------------------
-        # 5) Rescale coordinates to [0, 100] per sequence
+        # 5) Save original image size and rescale coordinates to [0, 100]
         # -------------------------------------------------------
         seq_id = int(df["sequence"].iloc[0])
         seq_dir = os.path.join(self.sequences_dir, f"seq{seq_id:02d}")
@@ -406,10 +406,16 @@ class DataHelper:
 
         height, width = img.shape[:2]
 
+        # save original dimensions so boxes can be reconstructed later
+        df["img_width"] = width
+        df["img_height"] = height
+
+        # normalize coordinates to [0, 100]
         df["x1"] = (df["x1"] / width) * 100.0
         df["x2"] = (df["x2"] / width) * 100.0
         df["y1"] = (df["y1"] / height) * 100.0
         df["y2"] = (df["y2"] / height) * 100.0
 
         return df
+
 
