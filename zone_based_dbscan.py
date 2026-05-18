@@ -5,7 +5,7 @@ import paths
 from datahelper import DataHelper
 
 
-def zone_based_dbscan(frame_df, ratio=1.5, fallback_zones=2):
+def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
     """
     Runs the Zone-Based DBSCAN algorithm on a single frame's data.
     Assumes coordinates are already scaled to pixel values.
@@ -141,7 +141,7 @@ df_copy = df.copy()
 # df['group_id'] = np.nan # Or -1 if you prefer integer initialization
 
 # Process the dataframe
-df_clustered = run_zone_clustering(df_copy, ratio=1.5)
+df_clustered = run_zone_clustering(df_copy, ratio=1.2)
 print(df_clustered.head())
 # Now df_clustered contains the new group_id for each person in each frame
 print(df_clustered[['sequence', 'frame', 'group_id']])
