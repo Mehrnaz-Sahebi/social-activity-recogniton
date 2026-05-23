@@ -199,7 +199,8 @@ for p in model.i3d_feature_extractor.parameters():
 with open(os.path.join(LOGS_DIR, "model_summary.txt"), "w") as f:
     f.write(str(model))
 
-optimizer = torch.optim.Adam(model.parameters(), lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
+trainable_params = [p for p in model.parameters() if p.requires_grad]
+optimizer = torch.optim.Adam(trainable_params, lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
 person_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 group_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 experiment_config = {
