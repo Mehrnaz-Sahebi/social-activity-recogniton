@@ -1,13 +1,12 @@
 import os
 import json
-import time
 from datetime import datetime
-from collections import deque, Counter
+from collections import Counter
 
 import torch
 from tqdm import tqdm
 import torchvision.transforms as T
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader
 from torch.utils.data import Subset
 import numpy as np
 import conf
@@ -22,7 +21,7 @@ from individual_activity_recognition.individual_activity_recognition_model impor
 # ============================================================
 
 RUN_ID = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-SAVE_ROOT = os.path.join(paths.RUNS_DIR, RUN_ID)
+SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.TRAIN_MODE, RUN_ID)
 os.makedirs(SAVE_ROOT, exist_ok=True)
 
 WEIGHTS_DIR = os.path.join(SAVE_ROOT, "weights")
@@ -36,7 +35,20 @@ ENABLE_CHECKPOINTS = conf.ENABLE_CHECKPOINTS
 
 # ===== RESUME SUPPORT =====
 RESUME_FROM = getattr(conf, "RESUME_FROM", None)
-# ==========================
+# ============================================================
+#  Fix 1: Rebuild dirs after resume reassigns SAVE_ROOT
+# ============================================================
+if RESUME_FROM is not None and os.path.isfile(RESUME_FROM):
+    SAVE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(RESUME_FROM)))
+    RUN_ID = os.path.basename(SAVE_ROOT)
+
+os.makedirs(SAVE_ROOT, exist_ok=True)
+WEIGHTS_DIR = os.path.join(SAVE_ROOT, "weights")
+LOGS_DIR = os.path.join(SAVE_ROOT, "logs")
+PREDICTIONS_DIR = os.path.join(LOGS_DIR, "predictions")
+os.makedirs(WEIGHTS_DIR, exist_ok=True)
+os.makedirs(LOGS_DIR, exist_ok=True)
+os.makedirs(PREDICTIONS_DIR, exist_ok=True)
 
 
 # ============================================================
@@ -64,11 +76,6 @@ transform = T.Compose([
 
 dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=16, transform=transform)
 print(f"Dataset loaded: {len(dataset)} clips.")
-print(f"Sample keys: {dataset[0].keys()}")
-
-
-
-print("Dataset summary saved.\n")
 
 
 def collate_fn(batch):
@@ -98,6 +105,11 @@ split_idx = int(0.8 * len(unique_sequences))
 
 train_sequences = set(unique_sequences[:split_idx])
 test_sequences = set(unique_sequences[split_idx:])
+with open(os.path.join(LOGS_DIR, "train_sequences.json"), "w") as f:
+    json.dump(sorted(int(s) for s in train_sequences), f, indent=4)
+with open(os.path.join(LOGS_DIR, "test_sequences.json"), "w") as f:
+    json.dump(sorted(int(s) for s in test_sequences), f, indent=4)
+
 
 # map dataset indices to sequences
 train_indices = []
@@ -137,6 +149,26 @@ summary = {
 with open(os.path.join(LOGS_DIR, "dataset_summary.json"), "w") as f:
     json.dump(summary, f, indent=4)
 
+def get_label_distribution(indices, dataset, annotations_df, label_col):
+    counts = Counter()
+    for idx in indices:
+        label = annotations_df.iloc[idx][label_col]
+        counts[str(label)] += 1
+    return dict(counts)
+
+label_dist = {
+    "train_person_labels": get_label_distribution(train_indices, dataset, annotations_df, "action"),
+    "test_person_labels":  get_label_distribution(test_indices,  dataset, annotations_df, "action"),
+}
+
+# add group labels if available
+if "collective_activity" in annotations_df.columns:
+    label_dist["train_group_labels"] = get_label_distribution(train_indices, dataset, annotations_df, "collective_activity")
+    label_dist["test_group_labels"]  = get_label_distribution(test_indices,  dataset, annotations_df, "collective_activity")
+
+with open(os.path.join(LOGS_DIR, "label_distribution.json"), "w") as f:
+    json.dump(label_dist, f, indent=4)
+
 print("Dataset summary saved.\n")
 
 train_loader = DataLoader(train_ds, batch_size=conf.BATCH_SIZE, shuffle=True,
@@ -164,10 +196,33 @@ else:
 
 for p in model.i3d_feature_extractor.parameters():
     p.requires_grad = False
+with open(os.path.join(LOGS_DIR, "model_summary.txt"), "w") as f:
+    f.write(str(model))
 
 optimizer = torch.optim.Adam(model.parameters(), lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
 person_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 group_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
+experiment_config = {
+    "run_id": RUN_ID,
+    "train_mode": conf.TRAIN_MODE,
+    "num_epochs": conf.NUM_EPOCHS,
+    "batch_size": conf.BATCH_SIZE,
+    "learning_rate": conf.LEARNING_RATE,
+    "weight_decay": conf.WEIGHT_DECAY,
+    "optimizer": "Adam",
+    "label_smoothing": 0.05,
+    "num_workers": conf.NUM_WORKERS,
+    "pin_memory": conf.PIN_MEMORY,
+    "save_model_every": conf.SAVE_MODEL_EVERY,
+    "enable_checkpoints": conf.ENABLE_CHECKPOINTS,
+    "dataset_mode": "fixed",
+    "num_frames": 16,
+    "resume_from": RESUME_FROM,
+    "timestamp": datetime.now().isoformat()
+}
+
+with open(os.path.join(LOGS_DIR, "experiment_config.json"), "w") as f:
+    json.dump(experiment_config, f, indent=4)
 
 # ============================================================
 #                  RESUME CHECKPOINT LOADING
@@ -190,7 +245,14 @@ if RESUME_FROM is not None and os.path.isfile(RESUME_FROM):
 
     print(f"[Resume] Resuming from epoch {epoch_start} | batch {batch_counter} | best_acc {best_acc:.4f}\n")
 # ==========================
-TRAIN_LOG = []
+EPOCH_LOG_PATH = os.path.join(LOGS_DIR, "epoch_metrics.json")
+
+# Load existing logs if resuming
+if os.path.isfile(EPOCH_LOG_PATH):
+    with open(EPOCH_LOG_PATH, "r") as f:
+        TRAIN_LOG = json.load(f)
+else:
+    TRAIN_LOG = []
 
 print("=== Training Started ===\n")
 
@@ -259,7 +321,9 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
                 "optimizer": optimizer.state_dict(),
                 "epoch": epoch,
                 "batch_counter": batch_counter,
-                "best_acc": best_acc
+                "best_acc": best_acc,
+                "train_mode": conf.TRAIN_MODE,  # add this
+                "experiment_config": experiment_config,  # add this
             }
 
             torch.save(checkpoint, ckpt_path)
@@ -290,9 +354,16 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
     test_group_total = 0
     test_group_loss_sum = 0
 
+    all_person_preds = []
+    all_person_labels = []
+    all_group_preds = []
+    all_group_labels = []
+
+    # ============================================================
+    #  Fix 2: Complete test loop with missing accumulations
+    # ============================================================
     with torch.no_grad():
         for batch in test_loader:
-
             frames = batch["frames"].to(device)
             boxes = [b.to(device) for b in batch["batch_boxes_list"]]
 
@@ -308,18 +379,35 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
             test_person_loss_sum += person_loss.item()
 
             person_preds = person_logits.argmax(dim=1)
+            test_person_correct += (person_preds == person_labels).sum().item()  # ← added
+            test_person_total += person_labels.size(0)  # ← added
 
-            test_person_correct += (person_preds == person_labels).sum().item()
-            test_person_total += person_labels.size(0)
+            all_person_preds.append(person_preds.cpu().numpy())
+            all_person_labels.append(person_labels.cpu().numpy())
 
             if conf.TRAIN_MODE == "end_to_end":
-                group_loss = group_criterion(group_logits, group_labels)
-                test_group_loss_sum += group_loss.item()
+                group_loss = group_criterion(group_logits, group_labels)  # ← added
+                test_group_loss_sum += group_loss.item()  # ← added
 
                 group_preds = group_logits.argmax(dim=1)
+                test_group_correct += (group_preds == group_labels).sum().item()  # ← added
+                test_group_total += group_labels.size(0)  # ← added
 
-                test_group_correct += (group_preds == group_labels).sum().item()
-                test_group_total += group_labels.size(0)
+                all_group_preds.append(group_preds.cpu().numpy())
+                all_group_labels.append(group_labels.cpu().numpy())
+
+    npz_path = os.path.join(PREDICTIONS_DIR, f"epoch_{epoch + 1:03d}.npz")
+
+    save_dict = {
+        "person_preds": np.concatenate(all_person_preds),
+        "person_labels": np.concatenate(all_person_labels),
+    }
+
+    if conf.TRAIN_MODE == "end_to_end":
+        save_dict["group_preds"] = np.concatenate(all_group_preds)
+        save_dict["group_labels"] = np.concatenate(all_group_labels)
+
+    np.savez(npz_path, **save_dict)
 
     test_person_acc = test_person_correct / test_person_total
     test_person_loss = test_person_loss_sum / len(test_loader)
@@ -331,6 +419,54 @@ for epoch in range(epoch_start, conf.NUM_EPOCHS):
     # =========================
     # PRINT RESULTS
     # =========================
+    epoch_log = {
+        "epoch": epoch + 1,
+        "train_person_loss": train_person_loss,
+        "train_person_acc": train_person_acc,
+        "test_person_loss": test_person_loss,
+        "test_person_acc": test_person_acc,
+    }
+
+    if conf.TRAIN_MODE == "end_to_end":
+        epoch_log.update({
+            "train_group_loss": train_group_loss,
+            "train_group_acc": train_group_acc,
+            "test_group_loss": test_group_loss,
+            "test_group_acc": test_group_acc,
+        })
+
+    TRAIN_LOG.append(epoch_log)
+
+    with open(EPOCH_LOG_PATH, "w") as f:
+        json.dump(TRAIN_LOG, f, indent=4)
+    # --- end of epoch, after test metrics are computed ---
+
+    # always save best model
+    if test_person_acc > best_acc:
+        best_acc = test_person_acc
+        torch.save({
+            "train_mode": conf.TRAIN_MODE,
+            "experiment_config": experiment_config,
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "epoch": epoch,
+            "batch_counter": batch_counter,
+            "best_acc": best_acc,
+        }, os.path.join(WEIGHTS_DIR, "best_model.pth"))
+        print(f"Best model saved (acc={best_acc:.4f})")
+
+    # save end-of-epoch checkpoint if configured
+    if SAVE_MODEL_EPOCH:
+        torch.save({
+            "train_mode": conf.TRAIN_MODE,
+            "experiment_config": experiment_config,
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "epoch": epoch,
+            "batch_counter": batch_counter,
+            "best_acc": best_acc,
+        }, os.path.join(WEIGHTS_DIR, f"epoch_{epoch+1:03d}.pth"))
+        print(f"Epoch checkpoint saved: epoch_{epoch+1:03d}.pth")
 
     print(f"\nEpoch {epoch+1}/{conf.NUM_EPOCHS}")
 

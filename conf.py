@@ -8,7 +8,6 @@ cols = [
                 "social_activity",
                 "track_id",
                 "group_id",
-                "group_activity",
             ]
 NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
 NUM_GROUP_ACTIVITY_CLASSES = 5
