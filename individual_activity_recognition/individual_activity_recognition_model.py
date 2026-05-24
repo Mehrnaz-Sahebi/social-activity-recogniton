@@ -42,6 +42,7 @@ class IndividualActivityRecognitionModel(nn.Module):
             self.ctx_alpha = nn.Parameter(torch.tensor(0.5))
 
         if self.predict_group:
+            self.context_fuse_norm = nn.LayerNorm(feat4_dim)
             self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
 
 
