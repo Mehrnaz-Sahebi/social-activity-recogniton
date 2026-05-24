@@ -1,5 +1,5 @@
 import torch.nn as nn
-
+import torch
 import conf
 from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtractor
 from individual_activity_recognition.individual_activity_classifier import PersonClassifier
@@ -33,11 +33,17 @@ class IndividualActivityRecognitionModel(nn.Module):
             nn.Linear(feat4_dim, feat4_dim),
             nn.Dropout(dropout),
         )
+        self.person_fuse_norm = nn.LayerNorm(feat4_dim)
 
         self.person_clf = PersonClassifier(num_classes=num_person_classes, input_dim=feat4_dim)
 
+        if use_context:
+            self.context_fuse_norm = nn.LayerNorm(feat4_dim)
+            self.ctx_alpha = nn.Parameter(torch.tensor(0.5))
+
         if self.predict_group:
             self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
+
 
     def forward(self, x, boxes):
 
@@ -48,9 +54,11 @@ class IndividualActivityRecognitionModel(nn.Module):
         g = c5.mean(dim=[2, 3, 4])  # [B,2048]
         global_ctx = self.context_proj(g)  # [B,1024]
 
+        person_feats = self.person_fuse_norm(person_feats)
+
         if self.use_context:
-            g_expanded = global_ctx[batch_indices]
-            fused = person_feats + g_expanded
+            g_expanded = self.context_fuse_norm(global_ctx[batch_indices])
+            fused = person_feats + self.ctx_alpha * g_expanded
         else:
             fused = person_feats
 
@@ -58,6 +66,7 @@ class IndividualActivityRecognitionModel(nn.Module):
 
         group_logits = None
         if self.predict_group:
-            group_logits = self.group_clf(global_ctx)
+            g_expanded = self.context_fuse_norm(global_ctx[batch_indices])
+            group_logits = self.group_clf(g_expanded)
 
         return person_logits, group_logits
