@@ -101,7 +101,7 @@ unique_sequences = annotations_df["sequence"].unique()
 rng = np.random.default_rng(42)
 rng.shuffle(unique_sequences)
 
-split_idx = int(0.8 * len(unique_sequences))
+split_idx = int(0.75 * len(unique_sequences))
 
 train_sequences = set(unique_sequences[:split_idx])
 test_sequences = set(unique_sequences[split_idx:])
