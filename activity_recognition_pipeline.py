@@ -369,7 +369,9 @@ for fold_idx, test_seqs in enumerate(seq_folds):
         with open(epoch_log_path, "w") as f:
             json.dump(train_log, f, indent=4)
 
+        has_improved = False
         if test_person_acc > best_acc:
+            has_improved = True
             epochs_no_improve = 0
             best_acc = test_person_acc
             torch.save({
@@ -408,6 +410,12 @@ for fold_idx, test_seqs in enumerate(seq_folds):
             print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
             print(f"  Group   Test:  loss={test_group_loss:.4f}  acc={test_group_acc:.4f}")
         print("--------------------------------------------------------------")
+
+        if not has_improved:
+            epochs_no_improve += 1
+            if epochs_no_improve >= patience:
+                print(f"  Early stopping at epoch {epoch + 1}")
+                break
 
     fold_results.append({
         "fold":           fold_num,
