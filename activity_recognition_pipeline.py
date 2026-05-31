@@ -200,17 +200,19 @@ for fold_idx, test_seqs in enumerate(seq_folds):
     best_acc       = 0.0
     batch_counter  = 0
     resume_epoch   = 0  # 0-based epoch index to start from
+    patience = conf.PATIENCE
+    epochs_no_improve = 0
 
     if fold_num == START_FOLD and START_EPOCH > 1:
         ckpt_path = os.path.join(weights_dir, f"epoch_{START_EPOCH - 1:03d}.pth")
         if os.path.isfile(ckpt_path):
             print(f"  Resuming fold {fold_num} from epoch {START_EPOCH} (loading {ckpt_path})")
             ckpt = torch.load(ckpt_path, map_location=device)
-            model.state_dict(ckpt["model"])  # intentional: load_state_dict below
             model.load_state_dict(ckpt["model"])
             optimizer.load_state_dict(ckpt["optimizer"])
             best_acc      = ckpt.get("best_acc", 0.0)
             batch_counter = ckpt.get("batch_counter", 0)
+            epochs_no_improve = ckpt.get("epochs_no_improve", 0)
             resume_epoch  = START_EPOCH - 1  # epochs [0, resume_epoch) are skipped
             # Restore existing epoch log so we don't overwrite completed entries
             if os.path.isfile(epoch_log_path):
@@ -236,6 +238,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
     }
     with open(os.path.join(logs_dir, "experiment_config.json"), "w") as f:
         json.dump(experiment_config, f, indent=4)
+
 
     # ---- epoch loop ----
     for epoch in range(resume_epoch, conf.NUM_EPOCHS):
@@ -288,6 +291,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
                     "batch_counter":     batch_counter,
                     "best_acc":          best_acc,
                     "experiment_config": experiment_config,
+                    "epochs_no_improve": epochs_no_improve,
                 }, os.path.join(weights_dir, f"batch_{batch_counter}.pth"))
 
         train_person_acc  = train_person_correct / train_person_total
@@ -366,6 +370,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
             json.dump(train_log, f, indent=4)
 
         if test_person_acc > best_acc:
+            epochs_no_improve = 0
             best_acc = test_person_acc
             torch.save({
                 "model":             model.state_dict(),
@@ -375,8 +380,14 @@ for fold_idx, test_seqs in enumerate(seq_folds):
                 "batch_counter":     batch_counter,
                 "best_acc":          best_acc,
                 "experiment_config": experiment_config,
+                "epochs_no_improve": epochs_no_improve,
             }, os.path.join(weights_dir, "best_model.pth"))
             print(f"  [Fold {fold_num}] Best model saved (acc={best_acc:.4f})")
+        else:
+            epochs_no_improve += 1
+            if epochs_no_improve >= patience:
+                print(f"  Early stopping at epoch {epoch + 1}")
+                break
 
         if SAVE_MODEL_EPOCH:
             torch.save({
@@ -387,6 +398,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
                 "batch_counter":     batch_counter,
                 "best_acc":          best_acc,
                 "experiment_config": experiment_config,
+                "epochs_no_improve": epochs_no_improve,
             }, os.path.join(weights_dir, f"epoch_{epoch+1:03d}.pth"))
 
         print(f"\nFold {fold_num} | Epoch {epoch+1}/{conf.NUM_EPOCHS}")
