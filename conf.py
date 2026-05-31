@@ -1,6 +1,6 @@
 
 # dataset information
-sequences_count = 44
+NUM_SEQUENCES = 44
 cols = [
                 "frame",
                 "x1", "y1", "x2", "y2",
