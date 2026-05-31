@@ -32,7 +32,7 @@ LEARNING_RATE = 1e-5
 PATIENCE = 5
 DROPOUT = 0.5
 
-SAVE_MODEL_EVERY = 500    # save every N training batches
+# SAVE_MODEL_EVERY = 1000    # save every N training batches
 SAVE_MODEL_EPOCH = True       # save at end of epoch
 ENABLE_CHECKPOINTS = True     # turn ON/OFF model saving
 N_FOLDS = 5

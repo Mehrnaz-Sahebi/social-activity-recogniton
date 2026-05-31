@@ -282,17 +282,17 @@ for fold_idx, test_seqs in enumerate(seq_folds):
                 train_group_total    += group_labels.size(0)
                 train_group_loss_sum += group_loss.item()
 
-            if ENABLE_CHECKPOINTS and batch_counter % SAVE_MODEL_EVERY == 0:
-                torch.save({
-                    "model":             model.state_dict(),
-                    "optimizer":         optimizer.state_dict(),
-                    "epoch":             epoch,
-                    "fold":              fold_num,
-                    "batch_counter":     batch_counter,
-                    "best_acc":          best_acc,
-                    "experiment_config": experiment_config,
-                    "epochs_no_improve": epochs_no_improve,
-                }, os.path.join(weights_dir, f"batch_{batch_counter}.pth"))
+            # if ENABLE_CHECKPOINTS and batch_counter % SAVE_MODEL_EVERY == 0:
+            #     torch.save({
+            #         "model":             model.state_dict(),
+            #         "optimizer":         optimizer.state_dict(),
+            #         "epoch":             epoch,
+            #         "fold":              fold_num,
+            #         "batch_counter":     batch_counter,
+            #         "best_acc":          best_acc,
+            #         "experiment_config": experiment_config,
+            #         "epochs_no_improve": epochs_no_improve,
+            #     }, os.path.join(weights_dir, f"batch_{batch_counter}.pth"))
 
         train_person_acc  = train_person_correct / train_person_total
         train_person_loss = train_person_loss_sum / len(train_loader)
