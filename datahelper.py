@@ -63,13 +63,14 @@ class DataHelper:
                 df = pd.read_csv(path, sep="\t", names=cols)
                 df["sequence"] = seq_id
 
-                # all preprocessing is now inside preprocess_annotation
-                df = self.preprocess_annotation(df)
-
                 all_annotations.append(df)
                 self.sequences.append(seq_id)
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
+            self.summarize_annotations(all_annotations_df, "before")
+            # all preprocessing is now inside preprocess_annotation
+            all_annotations_df = self.preprocess_annotation(all_annotations_df)
+            self.summarize_annotations(all_annotations_df, "after")
             all_annotations_df = (
                 all_annotations_df.sort_values(by=["sequence", "frame"])
                 .reset_index(drop=True)
@@ -345,3 +346,31 @@ class DataHelper:
         return df
 
 
+    def summarize_annotations(self, df: pd.DataFrame, title: str = "Summary"):
+        # rows = person instances; frames = unique (sequence, frame)
+        n_rows = len(df)
+        n_frames = df[["sequence", "frame"]].drop_duplicates().shape[0]
+        n_seqs = df["sequence"].nunique()
+
+        logging.info("========================================")
+        logging.info(title)
+        logging.info(f"Sequences: {n_seqs}")
+        logging.info(f"Rows (person annotations): {n_rows}")
+        logging.info(f"Unique frames (sequence, frame): {n_frames}")
+
+        # Rows per action (person-level distribution)
+        if "action" in df.columns:
+            rows_per_action = df["action"].value_counts(dropna=False).sort_index()
+            logging.info("Rows per action (person-level):")
+            logging.info("\n" + rows_per_action.to_string())
+
+        # Frames per collective activity (frame-level distribution)
+        if "collective_activity" in df.columns:
+            frames_df = df[["sequence", "frame", "collective_activity"]].drop_duplicates()
+            frames_per_collective = (
+                frames_df["collective_activity"].value_counts(dropna=False).sort_index()
+            )
+            logging.info("Unique frames per collective_activity (frame-level):")
+            logging.info("\n" + frames_per_collective.to_string())
+
+        logging.info("========================================")

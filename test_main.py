@@ -1,10 +1,72 @@
-# import cv2
-#
-# import paths
-# from datahelper import DataHelper
-# from visualizer import Visualizer
-#
-# datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=False)
+import cv2
+
+import paths
+from datahelper import DataHelper
+from visualizer import Visualizer
+
+datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+#!/usr/bin/env python3
+"""
+Count total number of frame images in Social-CAD sequences.
+
+Assumptions:
+- sequences live in paths.SEQUENCES_DIR (or paths.SEQUENCE_DIR if that's your name)
+- each sequence folder is named like: seq01, seq02, ...
+- frames inside are PNG files named like: frame0001.png (i.e., frame####.png)
+
+Usage:
+  python count_frames_png.py
+"""
+
+import os
+import re
+from collections import defaultdict
+
+import paths  # must define SEQUENCES_DIR (or SEQUENCE_DIR)
+
+SEQ_DIR_ATTR_CANDIDATES = ["SEQUENCES_DIR", "SEQUENCE_DIR"]
+FRAME_RE = re.compile(r"^frame\d{4}\.png$", re.IGNORECASE)
+
+
+def get_sequences_dir():
+    for attr in SEQ_DIR_ATTR_CANDIDATES:
+        if hasattr(paths, attr):
+            return getattr(paths, attr)
+    raise AttributeError(
+        f"paths must define one of: {', '.join(SEQ_DIR_ATTR_CANDIDATES)}"
+    )
+
+
+def count_frames(sequences_dir: str):
+    total = 0
+    per_seq = defaultdict(int)
+
+    for name in sorted(os.listdir(sequences_dir)):
+        seq_path = os.path.join(sequences_dir, name)
+        print(seq_path)
+
+        for f in os.listdir(seq_path):
+            if f.endswith("jpg"):
+                per_seq[name] += 1
+                total += 1
+
+    return total, dict(per_seq)
+
+
+def main():
+    sequences_dir = get_sequences_dir()
+    total, per_seq = count_frames(sequences_dir)
+
+    print(f"Sequences dir: {sequences_dir}")
+    print(f"Total frames (frame####.png): {total}")
+    print("Frames per sequence:")
+    for seq, cnt in per_seq.items():
+        print(f"  {seq}: {cnt}")
+
+
+if __name__ == "__main__":
+    main()
+
 # # get the 1st frame of sequence 44
 # print(datahelper.annotations[44][1])
 # # this is what's printed
@@ -16,10 +78,10 @@
 # visualizer = Visualizer(datahelper.annotations, paths.SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
 # visualizer.save_sequence(12)
 # # visualizer.play_sequence(22)
-import cv2
-#
-img = cv2.imread("/home/mehrnaz/my-projects/BC/HAR/data/seq22/frame0008.jpg")   # path to any frame in the dataset
-print(img.shape)
+# import cv2
+# #
+# img = cv2.imread("/home/mehrnaz/my-projects/BC/HAR/data/seq22/frame0008.jpg")   # path to any frame in the dataset
+# print(img.shape)
 # import os
 # import pandas as pd
 #
@@ -86,3 +148,35 @@ print(img.shape)
 #         print()
 #
 # print("\n=== DONE ===")
+import matplotlib.pyplot as plt
+
+# Data
+labels = ["NA", "Crossing", "Waiting", "Queueing", "Walking", "Talking"]
+counts = [271, 2436, 2197, 3735, 2523, 1882]
+
+# Colors
+colors = ["red", "blue", "green", "orange", "purple", "cyan"]
+
+# Plot
+plt.figure(figsize=(10, 6))
+bars = plt.bar(labels, counts, color=colors, edgecolor="black")
+
+# Add value labels on top
+for bar, count in zip(bars, counts):
+    plt.text(
+        bar.get_x() + bar.get_width() / 2,
+        bar.get_height() + 50,
+        str(count),
+        ha="center",
+        va="bottom",
+        fontsize=10
+    )
+
+plt.ylabel("Count")
+plt.xlabel("Action Class")
+plt.xticks(rotation=30)
+plt.ylim(0, 4200)
+plt.grid(axis="y", linestyle="--", alpha=0.4)
+
+plt.tight_layout()
+plt.savefig("actionclass_distribution.png")
