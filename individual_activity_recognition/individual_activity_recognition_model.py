@@ -67,7 +67,7 @@ class IndividualActivityRecognitionModel(nn.Module):
 
         group_logits = None
         if self.predict_group:
-            g_expanded = self.context_fuse_norm(global_ctx[batch_indices])
+            g_expanded = self.context_fuse_norm(global_ctx)
             group_logits = self.group_clf(g_expanded)
 
         return person_logits, group_logits
