@@ -5,6 +5,7 @@ from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtr
 from individual_activity_recognition.individual_activity_classifier import PersonClassifier
 from individual_activity_recognition.person_level_feature_extractor import PersonFeatureExtractor
 from individual_activity_recognition.group_activity_classifier import GroupClassifier
+from individual_activity_recognition.group_attention import GroupGATLayer
 
 
 class IndividualActivityRecognitionModel(nn.Module):
@@ -12,6 +13,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         self,
         use_context,
         predict_group,
+        use_gat,
         num_person_classes = conf.NUM_INDIVIDUAL_ACTIVITY_CLASSES,
         num_group_classes = conf.NUM_GROUP_ACTIVITY_CLASSES,
         feat4_dim=1024,
@@ -22,7 +24,7 @@ class IndividualActivityRecognitionModel(nn.Module):
 
         self.use_context = use_context
         self.predict_group = predict_group
-
+        self.use_gat = use_gat
         self.i3d_feature_extractor = I3DFeatureExtractor()
         self.person_extract = PersonFeatureExtractor()
 
@@ -41,12 +43,15 @@ class IndividualActivityRecognitionModel(nn.Module):
             self.context_fuse_norm = nn.LayerNorm(feat4_dim)
             self.ctx_alpha = nn.Parameter(torch.tensor(0.5))
 
+        if use_gat:
+            self.group_gat = GroupGATLayer(feat_dim=feat4_dim, dropout=dropout)  # <-- ADD
+
         if self.predict_group:
             self.context_fuse_norm = nn.LayerNorm(feat4_dim)
             self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
 
 
-    def forward(self, x, boxes):
+    def forward(self, x, boxes, group_ids=None):
 
         f4, c5, center = self.i3d_feature_extractor(x)
 
@@ -62,6 +67,10 @@ class IndividualActivityRecognitionModel(nn.Module):
             fused = person_feats + self.ctx_alpha * g_expanded
         else:
             fused = person_feats
+
+        if self.use_gat:
+            if group_ids is not None:
+                fused = self.group_gat(fused, batch_indices, group_ids)  # <-- ADD
 
         person_logits = self.person_clf(fused)
 

@@ -73,6 +73,7 @@ def collate_fn(batch):
         "batch_boxes_list":         [b["annotations"]["boxes"] for b in batch],
         "batch_actions_list":       [b["annotations"]["person_actions"] for b in batch],
         "batch_group_activities_list": [b["annotations"]["group_activity"] for b in batch],
+        "batch_group_ids_list": [b["annotations"]["group_ids"] for b in batch],  # <-- ADD
     }
 
 
@@ -85,11 +86,14 @@ def get_label_distribution(indices, annotations_df, label_col):
 
 def build_model():
     if conf.TRAIN_MODE == "with_context":
-        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False).to(device)
+        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False, use_gat=False).to(device)
     elif conf.TRAIN_MODE == "without_context":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=False).to(device)
+        m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False).to(device)
     elif conf.TRAIN_MODE == "end_to_end":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=True).to(device)
+        m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False).to(device)
+    elif conf.TRAIN_MODE == "with_gat":
+        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False, use_gat=True).to(device)
+
     else:
         raise ValueError(f"Invalid train_mode: {conf.TRAIN_MODE}")
     for p in m.i3d_feature_extractor.parameters():
@@ -258,7 +262,9 @@ for fold_idx, test_seqs in enumerate(seq_folds):
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
             group_labels  = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
 
-            person_logits, group_logits = model(frames, boxes)
+            group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0)
+
+            person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
             person_loss = person_criterion(person_logits, person_labels)
 
             if conf.TRAIN_MODE == "end_to_end":
@@ -315,8 +321,10 @@ for fold_idx, test_seqs in enumerate(seq_folds):
                 boxes         = [b.to(device) for b in batch["batch_boxes_list"]]
                 person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
                 group_labels  = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
+                group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0)
 
-                person_logits, group_logits = model(frames, boxes)
+                person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
+
                 person_loss = person_criterion(person_logits, person_labels)
                 test_person_loss_sum += person_loss.item()
 
