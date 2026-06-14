@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 import os
 
+import paths
 from datahelper import DataHelper
 
 class Visualizer:
@@ -93,3 +94,7 @@ class Visualizer:
                 break
 
         cv2.destroyAllWindows()
+
+datahelper = DataHelper(sequences_dir=paths.SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+visualizer = Visualizer(datahelper.annotations, paths.SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
+visualizer.visualize_frame("12",481)
