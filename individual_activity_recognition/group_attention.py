@@ -8,58 +8,56 @@ import torch.nn.functional as F
 class GroupGATLayer(nn.Module):
     """
     Graph Attention over persons, restricted to same-group members.
+    Uses dot-product attention instead of concat-MLP to avoid [N,N,2D] tensor.
     Input/output: [N_total, feat_dim]
     """
-    def __init__(self, feat_dim=1024, dropout=0.1):
+    def __init__(self, feat_dim=1024, num_heads=4, dropout=0.1):
         super().__init__()
         self.feat_dim = feat_dim
+        self.num_heads = num_heads
+        self.head_dim = feat_dim // num_heads
 
-        self.W = nn.Linear(feat_dim, feat_dim, bias=False)
-        # attention vector: operates on concatenation of two node features
-        self.a = nn.Linear(feat_dim * 2, 1, bias=False)
+        self.q_proj = nn.Linear(feat_dim, feat_dim, bias=False)
+        self.k_proj = nn.Linear(feat_dim, feat_dim, bias=False)
+        self.v_proj = nn.Linear(feat_dim, feat_dim, bias=False)
+        self.out_proj = nn.Linear(feat_dim, feat_dim, bias=False)
 
-        self.leaky_relu = nn.LeakyReLU(0.2)
         self.dropout = nn.Dropout(dropout)
         self.norm = nn.LayerNorm(feat_dim)
+        self.scale = self.head_dim ** -0.5
 
     def forward(self, x, batch_indices, group_ids):
         """
         Args:
             x:             [N_total, feat_dim]
-            batch_indices: [N_total]  — which batch item each person belongs to
-            group_ids:     [N_total]  — group_id for each person
+            batch_indices: [N_total]
+            group_ids:     [N_total]
         Returns:
-            [N_total, feat_dim]  updated features
+            [N_total, feat_dim]
         """
         N = x.size(0)
-        Wx = self.W(x)  # [N, feat_dim]
+        H, D = self.num_heads, self.head_dim
 
-        # Build group key: (batch_idx, group_id) pair per person
-        group_keys = batch_indices * 100000 + group_ids  # unique per (batch, group)
+        # Project
+        Q = self.q_proj(x).view(N, H, D).transpose(0, 1)  # [H, N, D]
+        K = self.k_proj(x).view(N, H, D).transpose(0, 1)  # [H, N, D]
+        V = self.v_proj(x).view(N, H, D).transpose(0, 1)  # [H, N, D]
 
-        # Build adjacency mask: same group key = connected
-        # [N, N] boolean mask
-        mask = (group_keys.unsqueeze(0) == group_keys.unsqueeze(1))  # [N, N]
+        # Dot-product scores: [H, N, N]
+        scores = torch.bmm(Q, K.transpose(1, 2)) * self.scale  # [H, N, N]
 
-        # Compute attention scores for all pairs
-        # [N, N, feat_dim]
-        Wx_i = Wx.unsqueeze(1).expand(N, N, self.feat_dim)  # [N, N, D]
-        Wx_j = Wx.unsqueeze(0).expand(N, N, self.feat_dim)  # [N, N, D]
+        # Group mask: same (batch, group) => allowed
+        group_keys = batch_indices * 100000 + group_ids   # [N]
+        mask = (group_keys.unsqueeze(0) != group_keys.unsqueeze(1))  # [N, N] True=blocked
+        scores = scores.masked_fill(mask.unsqueeze(0), float('-inf'))  # broadcast over H
 
-        concat = torch.cat([Wx_i, Wx_j], dim=-1)           # [N, N, 2D]
-        e = self.leaky_relu(self.a(concat).squeeze(-1))     # [N, N]
-
-        # Mask out non-group pairs with -inf before softmax
-        e = e.masked_fill(~mask, float('-inf'))
-
-        attn = F.softmax(e, dim=-1)                         # [N, N]
-        attn = torch.nan_to_num(attn, nan=0.0)             # handle isolated nodes
+        attn = F.softmax(scores, dim=-1)                  # [H, N, N]
+        attn = torch.nan_to_num(attn, nan=0.0)
         attn = self.dropout(attn)
 
-        # Aggregate
-        out = torch.bmm(attn.unsqueeze(1), Wx.unsqueeze(0).expand(N, N, self.feat_dim))
-        # simpler: matmul
-        out = attn @ Wx                                     # [N, feat_dim]
+        # Aggregate: [H, N, D]
+        out = torch.bmm(attn, V)
+        out = out.transpose(0, 1).contiguous().view(N, -1)  # [N, feat_dim]
+        out = self.out_proj(out)
 
-        # Residual + norm
         return self.norm(x + out)
