@@ -377,27 +377,27 @@ for fold_idx, test_seqs in enumerate(seq_folds):
         with open(epoch_log_path, "w") as f:
             json.dump(train_log, f, indent=4)
 
-        has_improved = False
-        if test_person_acc > best_acc:
-            has_improved = True
-            epochs_no_improve = 0
+        has_improved = test_person_acc > best_acc
+
+        if has_improved:
             best_acc = test_person_acc
+            epochs_no_improve = 0
+
             torch.save({
-                "model":             model.state_dict(),
-                "optimizer":         optimizer.state_dict(),
-                "epoch":             epoch,
-                "fold":              fold_num,
-                "batch_counter":     batch_counter,
-                "best_acc":          best_acc,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "epoch": epoch,
+                "fold": fold_num,
+                "batch_counter": batch_counter,
+                "best_acc": best_acc,
                 "experiment_config": experiment_config,
                 "epochs_no_improve": epochs_no_improve,
             }, os.path.join(weights_dir, "best_model.pth"))
+
             print(f"  [Fold {fold_num}] Best model saved (acc={best_acc:.4f})")
+
         else:
             epochs_no_improve += 1
-            if epochs_no_improve >= patience:
-                print(f"  Early stopping at epoch {epoch + 1}")
-                break
 
         if SAVE_MODEL_EPOCH:
             torch.save({
@@ -411,6 +411,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
                 "epochs_no_improve": epochs_no_improve,
             }, os.path.join(weights_dir, f"epoch_{epoch+1:03d}.pth"))
 
+
         print(f"\nFold {fold_num} | Epoch {epoch+1}/{conf.NUM_EPOCHS}")
         print(f"  Person  Train: loss={train_person_loss:.4f}  acc={train_person_acc:.4f}")
         print(f"  Person  Test:  loss={test_person_loss:.4f}  acc={test_person_acc:.4f}")
@@ -419,11 +420,9 @@ for fold_idx, test_seqs in enumerate(seq_folds):
             print(f"  Group   Test:  loss={test_group_loss:.4f}  acc={test_group_acc:.4f}")
         print("--------------------------------------------------------------")
 
-        if not has_improved:
-            epochs_no_improve += 1
-            if epochs_no_improve >= patience:
-                print(f"  Early stopping at epoch {epoch + 1}")
-                break
+        if epochs_no_improve >= patience:
+            print(f"  Early stopping at epoch {epoch + 1}")
+            break
 
     fold_results.append({
         "fold":           fold_num,
