@@ -359,8 +359,8 @@ class DataHelper:
         logging.info(f"Unique frames (sequence, frame): {n_frames}")
 
         # Rows per action (person-level distribution)
-        if "action" in df.columns:
-            rows_per_action = df["action"].value_counts(dropna=False).sort_index()
+        if "social_activity" in df.columns:
+            rows_per_action = df["social_activity"].value_counts(dropna=False).sort_index()
             logging.info("Rows per action (person-level):")
             logging.info("\n" + rows_per_action.to_string())
 

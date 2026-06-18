@@ -151,11 +151,11 @@ if __name__ == "__main__":
 import matplotlib.pyplot as plt
 
 # Data
-labels = ["NA", "Crossing", "Waiting", "Queueing", "Walking", "Talking"]
-counts = [271, 2436, 2197, 3735, 2523, 1882]
+labels = ["Crossing", "Waiting", "Queueing", "Walking", "Talking"]
+counts = [2224, 2028, 3628, 2318, 1332]
 
 # Colors
-colors = ["red", "blue", "green", "orange", "purple", "cyan"]
+colors = ["blue", "green", "orange", "purple", "cyan"]
 
 # Plot
 plt.figure(figsize=(10, 6))
@@ -173,10 +173,10 @@ for bar, count in zip(bars, counts):
     )
 
 plt.ylabel("Count")
-plt.xlabel("Action Class")
+plt.xlabel("Group Activity Class")
 plt.xticks(rotation=30)
 plt.ylim(0, 4200)
 plt.grid(axis="y", linestyle="--", alpha=0.4)
 
 plt.tight_layout()
-plt.savefig("actionclass_distribution.png")
+plt.savefig("social_class_distribution_after.png")
