@@ -127,31 +127,47 @@ def run_zone_clustering(df, ratio=1.2):
     """
     Processes the entire DataFrame, applying zone-based DBSCAN per sequence/frame.
     Handles coordinate rescaling.
+    Only regenerates group_id, preserves all other columns.
     """
     df = df.copy()
 
     # --- Data Preparation ---
-    # 1. Select relevant columns
-    cols_to_keep = ["sequence", "frame", "x1", "y1", "x2", "y2", "img_width", "img_height", "group_id"]
-    df = df[cols_to_keep]
+    # Save original columns to restore them later
+    original_columns = df.columns.tolist()
 
-    # 2. Reset group_id (will be filled by the function)
-    df["group_id"] = -1  # Initialize with a placeholder or NaN
+    # Ensure required columns exist
+    required_cols = ["sequence", "frame", "x1", "y1", "x2", "y2", "img_width", "img_height"]
+    for col in required_cols:
+        if col not in df.columns:
+            raise ValueError(f"Missing required column: {col}")
 
-    # 3. Rescale coordinates from 0-100 to pixel values
-    # This assumes x1, y1, x2, y2 are percentages of img_width/img_height
-    df["x1"] = df["x1"] / 100.0 * df["img_width"]
-    df["y1"] = df["y1"] / 100.0 * df["img_height"]
-    df["x2"] = df["x2"] / 100.0 * df["img_width"]
-    df["y2"] = df["y2"] / 100.0 * df["img_height"]
+    # Reset group_id (will be filled by the function)
+    df["group_id"] = -1
+
+    # Create working columns for pixel coordinates (don't overwrite originals)
+    df["_x1_px"] = df["x1"] / 100.0 * df["img_width"]
+    df["_y1_px"] = df["y1"] / 100.0 * df["img_height"]
+    df["_x2_px"] = df["x2"] / 100.0 * df["img_width"]
+    df["_y2_px"] = df["y2"] / 100.0 * df["img_height"]
 
     # --- Clustering ---
     # Apply the clustering function to each frame
     for (seq, frame), frame_df in df.groupby(["sequence", "frame"]):
-        labels = zone_based_dbscan(frame_df, ratio=ratio)
+        # Create a temporary dataframe with pixel coordinates for clustering
+        temp_df = frame_df.copy()
+        temp_df["x1"] = temp_df["_x1_px"]
+        temp_df["y1"] = temp_df["_y1_px"]
+        temp_df["x2"] = temp_df["_x2_px"]
+        temp_df["y2"] = temp_df["_y2_px"]
+
+        labels = zone_based_dbscan(temp_df, ratio=ratio)
         df.loc[frame_df.index, "group_id"] = labels.values
 
-    return df
+    # Drop temporary pixel coordinate columns
+    df = df.drop(columns=["_x1_px", "_y1_px", "_x2_px", "_y2_px"])
+
+    # Ensure we return columns in original order
+    return df[original_columns]
 
 
 # ============================================================
