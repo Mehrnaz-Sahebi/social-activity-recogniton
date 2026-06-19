@@ -17,7 +17,7 @@ import paths
 import conf
 
 # ── CONFIG ────────────────────────────────────────────────────────────────────
-RUN_ID     = "YOUR_RUN_ID_HERE"   # e.g. "2026-06-18_10-00-00"
+RUN_ID     = "2026-06-15_12-30-52"   # e.g. "2026-06-18_10-00-00"
 SAVE_ROOT  = os.path.join(paths.RUNS_DIR, conf.TRAIN_MODE, RUN_ID)
 N_FOLDS    = conf.N_FOLDS
 
@@ -71,10 +71,12 @@ def compute_and_save_metrics(
 ):
     """Compute classification report + confusion matrix and save to output_dir."""
     os.makedirs(output_dir, exist_ok=True)
+    all_class_indices = list(range(len(label_names)))
 
     # ── Per-class precision / recall / F1 ────────────────────────────────────
     report = classification_report(
         all_labels, all_preds,
+        labels=all_class_indices,
         target_names=label_names,
         digits=4,
         output_dict=True,
@@ -82,6 +84,7 @@ def compute_and_save_metrics(
     )
     report_txt = classification_report(
         all_labels, all_preds,
+        labels=all_class_indices,
         target_names=label_names,
         digits=4,
         zero_division=0,
@@ -96,7 +99,7 @@ def compute_and_save_metrics(
         json.dump(report, f, indent=4)
 
     # ── Confusion matrix ─────────────────────────────────────────────────────
-    cm = confusion_matrix(all_labels, all_preds)
+    cm = confusion_matrix(all_labels, all_preds, labels=all_class_indices)
 
     # Raw counts
     fig, ax = plt.subplots(figsize=(max(6, len(label_names)), max(5, len(label_names) - 1)))
@@ -147,7 +150,7 @@ for fold_idx in range(N_FOLDS):
 
     print(f"\n── Fold {fold_num}/{N_FOLDS} ──")
 
-    person_preds, person_labelspredictio, group_preds, group_labels, best_epoch = \
+    person_preds, person_labels, group_preds, group_labels, best_epoch = \
         load_best_epoch_preds(fold_dir, conf.TRAIN_MODE)
 
     print(f"  Best epoch: {best_epoch}")
