@@ -147,11 +147,8 @@ def run_zone_clustering(df, ratio=1.2):
 
     # --- Clustering ---
     # Apply the clustering function to each frame
-    all_labels = {}
-
     for (seq, frame), frame_df in df.groupby(["sequence", "frame"]):
         labels = zone_based_dbscan(frame_df, ratio=ratio)
-        all_labels[frame_df.index.name] = labels
         df.loc[frame_df.index, "group_id"] = labels.values
 
     return df
@@ -213,7 +210,9 @@ def build_model():
 # ============================================================
 #          RECONSTRUCT K-FOLD SPLITS (same as training)
 # ============================================================
-unique_sequences = modified_annotations["sequence"].unique()
+# Use the MODIFIED annotations to get sequences
+annotations_df = modified_annotations
+unique_sequences = annotations_df["sequence"].unique()
 
 rng = np.random.default_rng(42)  # same seed as training
 rng.shuffle(unique_sequences)
@@ -221,14 +220,16 @@ rng.shuffle(unique_sequences)
 seq_folds = np.array_split(unique_sequences, conf.N_FOLDS)
 
 # Build mapping from sequence to dataset indices
+# We need to iterate through the dataset to get the sequence IDs
+print("Building sequence-to-index mapping...")
 seq_to_indices = {}
 for idx in range(len(dataset)):
-    sample = dataset.get_annotation(idx)
-    seq = sample["sequence_id"]
+    # Get the sequence from the annotations dataframe using the dataset's internal index
+    seq = annotations_df.iloc[idx]["sequence"]
     seq_to_indices.setdefault(seq, []).append(idx)
 
-print(f"Built sequence-to-index mapping: {len(seq_to_indices)} sequences")
-print(f"Sample sequences: {list(seq_to_indices.keys())[:5]}\n")
+print(f"Mapped {len(seq_to_indices)} sequences to dataset indices")
+print(f"Sample sequences: {sorted(list(seq_to_indices.keys()))[:5]}\n")
 
 # ============================================================
 #               CROSS-VALIDATION TEST LOOP
@@ -258,8 +259,8 @@ for fold_idx, test_seqs in enumerate(seq_folds):
 
     if len(test_indices) == 0:
         print(f"  WARNING: No test indices found for fold {fold_num}. Skipping.")
-        print(f"  Test sequences in fold: {test_seqs}")
-        print(f"  Available sequences in dataset: {list(seq_to_indices.keys())[:10]}...")
+        print(f"  Test sequences in fold: {sorted(test_seqs)}")
+        print(f"  Available sequences in dataset: {sorted(list(seq_to_indices.keys()))}")
         continue
 
     print(f"Test sequences: {len(test_seqs)} | clips: {len(test_indices)}")
