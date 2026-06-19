@@ -23,9 +23,9 @@ NUM_EPOCHS = 100
 
 ## training
 # TRAIN_MODE = "without_context"
-TRAIN_MODE = "with_context"
+# TRAIN_MODE = "with_context"
 # TRAIN_MODE = "end_to_end"
-# TRAIN_MODE = "with_gat"
+TRAIN_MODE = "with_gat"
 PERSON_LOSS_FACTOR = 10
 
 WEIGHT_DECAY = 1e-4
