@@ -220,11 +220,15 @@ rng.shuffle(unique_sequences)
 
 seq_folds = np.array_split(unique_sequences, conf.N_FOLDS)
 
+# Build mapping from sequence to dataset indices
 seq_to_indices = {}
 for idx in range(len(dataset)):
-    seq = modified_annotations.iloc[idx]["sequence"]
+    sample = dataset.get_annotation(idx)
+    seq = sample["sequence_id"]
     seq_to_indices.setdefault(seq, []).append(idx)
 
+print(f"Built sequence-to-index mapping: {len(seq_to_indices)} sequences")
+print(f"Sample sequences: {list(seq_to_indices.keys())[:5]}\n")
 
 # ============================================================
 #               CROSS-VALIDATION TEST LOOP
@@ -246,18 +250,19 @@ for fold_idx, test_seqs in enumerate(seq_folds):
         print(f"  WARNING: best_model.pth not found in {weights_dir}. Skipping fold {fold_num}.")
         continue
 
-    # Load test sequences from training
-    train_logs_dir = os.path.join(fold_dir, "logs")
-    with open(os.path.join(train_logs_dir, "test_sequences.json")) as f:
-        original_test_seqs = set(f.read().strip("[]").replace(" ", "").split(","))
-
-    test_seqs_set = set(str(int(s)) for s in test_seqs)
+    # Build test indices from the sequences in this fold
     test_indices = []
-    for seq, idxs in seq_to_indices.items():
-        if str(seq) in test_seqs_set:
-            test_indices.extend(idxs)
+    for seq in test_seqs:
+        if seq in seq_to_indices:
+            test_indices.extend(seq_to_indices[seq])
 
-    print(f"Test sequences: {len(test_seqs_set)} | clips: {len(test_indices)}")
+    if len(test_indices) == 0:
+        print(f"  WARNING: No test indices found for fold {fold_num}. Skipping.")
+        print(f"  Test sequences in fold: {test_seqs}")
+        print(f"  Available sequences in dataset: {list(seq_to_indices.keys())[:10]}...")
+        continue
+
+    print(f"Test sequences: {len(test_seqs)} | clips: {len(test_indices)}")
 
     test_loader = DataLoader(
         Subset(dataset, test_indices),
@@ -330,7 +335,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
 
     fold_result = {
         "fold": fold_num,
-        "test_sequences": sorted(int(s) for s in test_seqs_set),
+        "test_sequences": sorted(int(s) for s in test_seqs),
         "person_accuracy": test_person_acc,
         "person_f1_weighted": test_person_f1,
         "person_loss": test_person_loss,
@@ -409,6 +414,10 @@ for fold_idx, test_seqs in enumerate(seq_folds):
 # ============================================================
 #                  FINAL TEST SUMMARY
 # ============================================================
+if len(fold_test_results) == 0:
+    print("\nERROR: No folds were successfully tested. Check the warnings above.")
+    exit(1)
+
 person_accs = [r["person_accuracy"] for r in fold_test_results]
 person_f1s = [r["person_f1_weighted"] for r in fold_test_results]
 
