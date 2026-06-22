@@ -21,7 +21,7 @@ class PersonFeatureExtractor(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
         # ======================================
-        # 1️⃣  Self-Attention on ROI tokens
+        # 1 Self-Attention on ROI tokens
         # ======================================
         proj_qk_dim = feat4_dim // 8
         self.q_proj = nn.Linear(feat4_dim, proj_qk_dim)
@@ -42,7 +42,7 @@ class PersonFeatureExtractor(nn.Module):
         self.token_attn = nn.Linear(feat4_dim, 1)
 
         # ============================================================
-        # 2️⃣  Feed-forward MLP block with α-scaled residuals
+        # 2 Feed-forward MLP block with α-scaled residuals
         # ============================================================
         self.mlp = nn.Sequential(
             nn.Linear(feat4_dim, feat4_dim * 2),
