@@ -24,11 +24,9 @@ N_FOLDS    = conf.N_FOLDS
 # Label names — adjust to your actual class names
 PERSON_LABEL_NAMES = [
     "Crossing", "Waiting", "Queueing", "Walking", "Talking",
-    # ... your actual person action classes
 ]
 GROUP_LABEL_NAMES = [
     "Crossing", "Waiting", "Queueing", "Walking", "Talking",
-    # ... your actual group activity classes
 ]
 # ──────────────────────────────────────────────────────────────────────────────
 

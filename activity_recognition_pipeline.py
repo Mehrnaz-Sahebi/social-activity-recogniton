@@ -106,7 +106,7 @@ def build_model():
 # ============================================================
 unique_sequences = annotations_df["sequence"].unique()
 
-rng = np.random.default_rng(42)   # fixed seed — same split every run
+rng = np.random.default_rng(42)
 rng.shuffle(unique_sequences)
 
 seq_folds = np.array_split(unique_sequences, N_FOLDS)
@@ -122,20 +122,17 @@ for idx in range(len(dataset)):
 # ============================================================
 fold_results = []
 
-# Load already-completed fold results so the cv_summary stays accurate
-# when resuming partway through.
+
 cv_summary_path = os.path.join(SAVE_ROOT, "cv_summary.json")
 if RESUME_RUN_ID and os.path.isfile(cv_summary_path):
     with open(cv_summary_path) as f:
         existing_summary = json.load(f)
     fold_results = existing_summary.get("fold_results", [])
-    # Keep only folds that completed before the resume point
     fold_results = [r for r in fold_results if r["fold"] < START_FOLD]
 
 for fold_idx, test_seqs in enumerate(seq_folds):
     fold_num = fold_idx + 1
 
-    # --- Resume: skip completed folds ---
     if fold_num < START_FOLD:
         print(f"Skipping fold {fold_num} (already completed).")
         continue
@@ -144,7 +141,6 @@ for fold_idx, test_seqs in enumerate(seq_folds):
     print(f"  FOLD {fold_num}/{N_FOLDS}")
     print(f"{'='*60}\n")
 
-    # ---- per-fold directories ----
     fold_dir        = os.path.join(SAVE_ROOT, f"fold_{fold_num}")
     weights_dir     = os.path.join(fold_dir, "weights")
     logs_dir        = os.path.join(fold_dir, "logs")
@@ -190,20 +186,17 @@ for fold_idx, test_seqs in enumerate(seq_folds):
         collate_fn=collate_fn
     )
 
-    # ---- model + optimizer ----
     model          = build_model()
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     optimizer      = torch.optim.Adam(trainable_params, lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
     person_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
     group_criterion  = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 
-    # --- Resume: restore checkpoint for the resumed fold ---
-    # Determine which epoch to start from and restore state if needed.
     epoch_log_path = os.path.join(logs_dir, "epoch_metrics.json")
     train_log      = []
     best_acc       = 0.0
     batch_counter  = 0
-    resume_epoch   = 0  # 0-based epoch index to start from
+    resume_epoch   = 0
     patience = conf.PATIENCE
     epochs_no_improve = 0
 
@@ -217,8 +210,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
             best_acc      = ckpt.get("best_acc", 0.0)
             batch_counter = ckpt.get("batch_counter", 0)
             epochs_no_improve = ckpt.get("epochs_no_improve", 0)
-            resume_epoch  = START_EPOCH - 1  # epochs [0, resume_epoch) are skipped
-            # Restore existing epoch log so we don't overwrite completed entries
+            resume_epoch  = START_EPOCH - 1
             if os.path.isfile(epoch_log_path):
                 with open(epoch_log_path) as f:
                     train_log = json.load(f)
@@ -431,7 +423,6 @@ for fold_idx, test_seqs in enumerate(seq_folds):
     })
     print(f"\n[Fold {fold_num}] Finished. Best acc: {best_acc:.4f}")
 
-    # Write cv_summary after each fold so partial results are always on disk
     accs = [r["best_acc"] for r in fold_results]
     cv_summary = {
         "run_id":       RUN_ID,

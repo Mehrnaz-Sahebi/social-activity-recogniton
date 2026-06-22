@@ -30,7 +30,6 @@ class I3DFeatureExtractor(nn.Module):
         def hook_5c(_, __, output):
             self.feat_5c = output
 
-        # These indices are correct for i3d_r50, IDE warnings are false positives
         self.backbone.blocks[4].register_forward_hook(hook_4f)  # Mixed‑4f
         self.backbone.blocks[5].register_forward_hook(hook_5c)  # Mixed‑5c
 
@@ -44,7 +43,7 @@ class I3DFeatureExtractor(nn.Module):
             deep_features:     (B, C5, T5, H5, W5) — Mixed‑5c full tensor
             center:            temporal index used
         """
-        _ = self.backbone(x)  # triggers hooks
+        _ = self.backbone(x)
 
         # Mixed‑4f should now be populated
         B, C4, T4, H4, W4 = self.feat_4f.shape

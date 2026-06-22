@@ -10,7 +10,6 @@ class PersonFeatureExtractor(nn.Module):
         self,
         roi_size=5,
         feat4_dim=1024,
-        heads=4,
         dropout=conf.DROPOUT,
         alpha=0.5
     ):
@@ -54,18 +53,6 @@ class PersonFeatureExtractor(nn.Module):
         )
 
 
-        # ============================================================
-        # (Optional) Cross‑Attention block for later experiments
-        # ============================================================
-        self.cross_attn = nn.MultiheadAttention(
-            embed_dim=feat4_dim,
-            num_heads=heads,
-            batch_first=True
-        )
-        self.cross_norm = nn.LayerNorm(feat4_dim)
-        # ⚠️ Currently unused in forward(), but kept for future use.
-
-
     def forward(self, f4, boxes):
         """
         Args:
@@ -79,7 +66,7 @@ class PersonFeatureExtractor(nn.Module):
         img_h, img_w = 100, 100  # ⚙️ change if known precisely
         spatial_scale = Wf / img_w  # ≈ 0.14 for 14x14 @ 100x100 inputs
 
-        # ------------------------------------------------------------
+        # -----------------cross-------------------------------------------
         # Build ROI tensors
         # ------------------------------------------------------------
         roi_list = []
@@ -114,8 +101,6 @@ class PersonFeatureExtractor(nn.Module):
         # ------------------------------------------------------------
         tokens = roi_feats.flatten(2).permute(0, 2, 1)  # [N, 25, 1024]
 
-        # Optional positional encoding (currently disabled)
-        # tokens = tokens + self.pos_embed
 
         # ============================================================
         # Self-Attention block
@@ -153,7 +138,4 @@ class PersonFeatureExtractor(nn.Module):
         # ============================================================
         batch_indices = rois[:, 0].long()
 
-        # ============================================================
-        # Output fused features
-        # ============================================================
         return batch_indices, person_feats

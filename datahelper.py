@@ -68,7 +68,6 @@ class DataHelper:
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
             self.summarize_annotations(all_annotations_df, "before")
-            # all preprocessing is now inside preprocess_annotation
             all_annotations_df = self.preprocess_annotation(all_annotations_df)
             self.summarize_annotations(all_annotations_df, "after")
             all_annotations_df = (
@@ -76,12 +75,6 @@ class DataHelper:
                 .reset_index(drop=True)
             )
 
-            # -------------------------------
-            # SEQUENCE LENGTH NORMALIZATION
-            # -------------------------------
-            # NOTE: class 1 rows are already removed in preprocess_annotation
-
-            # compute sequence lengths (length = max frame number)
             seq_lengths = all_annotations_df.groupby("sequence")["frame"].max()
             min_len = seq_lengths.min()
             max_allowed_len = 10 * min_len
@@ -101,14 +94,9 @@ class DataHelper:
                 .reset_index(drop=True)
             )
 
-            # -------------------------------
-            # PRINT STATS AFTER TRIMMING
-            # -------------------------------
-            # action distribution
             class_counts_after = all_annotations_df["action"].value_counts().to_dict()
             print("After trimming:", class_counts_after)
 
-            # frames per sequence (length = max frame)
             seq_lengths_after = (
                 all_annotations_df.groupby("sequence")["frame"]
                 .max()
@@ -116,18 +104,13 @@ class DataHelper:
             )
             print("Frames per sequence after trimming:")
             print(seq_lengths_after.to_string())
-            # -------------------------------
-            # -------------------------------
-            # COLLECTIVE ACTIVITY
-            # -------------------------------
-            # For each (sequence, frame), find the most frequent action
+
             collective_activity = (
                 all_annotations_df.groupby(["sequence", "frame"])["action"]
                 .agg(lambda x: x.value_counts().idxmax())
                 .reset_index(name="collective_activity")
             )
 
-            # merge back into dataframe
             all_annotations_df = all_annotations_df.merge(
                 collective_activity,
                 on=["sequence", "frame"],
@@ -143,7 +126,6 @@ class DataHelper:
 
         else:
             all_annotations_df = pd.read_csv(csv_path)
-            # N/A class (1) was already removed on creation, but keep this for safety
             all_annotations_df = all_annotations_df[all_annotations_df["action"] != 1]
             for seq_id, _ in all_annotations_df.groupby("sequence"):
                 self.sequences.append(seq_id)

@@ -20,7 +20,6 @@ class SocialCADDataset(Dataset):
         self.num_frames = num_frames
         self.transform = transform
 
-        # Sequences available (e.g., [1,2,3, ...])
         self.sequences = reader.sequences
 
         # Pre-load annotations DataFrame
@@ -30,7 +29,6 @@ class SocialCADDataset(Dataset):
         return len(self.ann)
 
     def __getitem__(self, idx):
-        # --- 1) get list of frame file paths for this clip ---
         central_frame_num, frame_files = self.reader.get_frames_paths_for_clip(idx)
         seq_id = int(self.ann.iloc[idx]["sequence"])
 
@@ -48,7 +46,6 @@ class SocialCADDataset(Dataset):
             frame_id = int(os.path.splitext(os.path.basename(f))[0].replace("frame", ""))
             frame_path = f
 
-            # --- 2) Load image ---
             img = cv2.imread(frame_path)
             img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
             img = Image.fromarray(img)
@@ -60,7 +57,6 @@ class SocialCADDataset(Dataset):
 
             frames.append(img)
 
-        # --- 3) Load annotation for this clip ---
         ann = self.ann[
             (self.ann.sequence == seq_id) &
             (self.ann.frame == central_frame_num)
@@ -76,7 +72,6 @@ class SocialCADDataset(Dataset):
             "group_activity": torch.tensor(ann['collective_activity'].values, dtype=torch.int64),
         }
 
-        # --- Convert list -> tensor
         frames = torch.stack(frames)  # [T, 3, H, W]
         frames = frames.permute(1, 0, 2, 3)  # [3, T, H, W]
 

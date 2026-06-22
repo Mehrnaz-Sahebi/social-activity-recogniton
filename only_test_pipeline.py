@@ -1,6 +1,5 @@
 import os
 import json
-from collections import Counter
 
 import torch
 from tqdm import tqdm
@@ -22,7 +21,7 @@ from individual_activity_recognition.individual_activity_recognition_model impor
 # ============================================================
 
 # Specify the run to test
-TEST_RUN_ID = "2026-06-15_12-30-52"  # <-- Change this to your run ID
+TEST_RUN_ID = "2026-06-15_12-30-52"
 SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.TRAIN_MODE, TEST_RUN_ID)
 
 assert os.path.isdir(SAVE_ROOT), f"Run directory not found: {SAVE_ROOT}"

@@ -1,5 +1,3 @@
-# individual_activity_recognition/group_attention.py
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

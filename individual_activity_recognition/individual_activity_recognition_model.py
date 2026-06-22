@@ -44,7 +44,7 @@ class IndividualActivityRecognitionModel(nn.Module):
             self.ctx_alpha = nn.Parameter(torch.tensor(0.5))
 
         if use_gat:
-            self.group_gat = GroupGATLayer(feat_dim=feat4_dim, dropout=dropout)  # <-- ADD
+            self.group_gat = GroupGATLayer(feat_dim=feat4_dim, dropout=dropout)
 
         if self.predict_group:
             self.context_fuse_norm = nn.LayerNorm(feat4_dim)
@@ -70,7 +70,7 @@ class IndividualActivityRecognitionModel(nn.Module):
 
         if self.use_gat:
             if group_ids is not None:
-                fused = self.group_gat(fused, batch_indices, group_ids)  # <-- ADD
+                fused = self.group_gat(fused, batch_indices, group_ids)
 
         person_logits = self.person_clf(fused)
 
