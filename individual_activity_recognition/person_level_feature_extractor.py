@@ -20,10 +20,10 @@ class PersonFeatureExtractor(nn.Module):
         self.alpha = alpha
         self.dropout = nn.Dropout(dropout)
 
-        # ============================================================
-        # 1️⃣  Self-Attention on ROI tokens (single-head manual impl)
-        # ============================================================
-        proj_qk_dim = feat4_dim // 8                   # projection dim for Q,K (1/8 of input)
+        # ======================================
+        # 1️⃣  Self-Attention on ROI tokens
+        # ======================================
+        proj_qk_dim = feat4_dim // 8
         self.q_proj = nn.Linear(feat4_dim, proj_qk_dim)
         self.k_proj = nn.Linear(feat4_dim, proj_qk_dim)
         self.v_proj = nn.Linear(feat4_dim, feat4_dim)
@@ -63,8 +63,8 @@ class PersonFeatureExtractor(nn.Module):
             [TotalPersons, 1024] tensor of per-person fused features
         """
         B, _, Hf, Wf = f4.shape
-        img_h, img_w = 100, 100  # ⚙️ change if known precisely
-        spatial_scale = Wf / img_w  # ≈ 0.14 for 14x14 @ 100x100 inputs
+        img_h, img_w = 100, 100
+        spatial_scale = Wf / img_w
 
         # -----------------cross-------------------------------------------
         # Build ROI tensors
@@ -83,7 +83,7 @@ class PersonFeatureExtractor(nn.Module):
         if not roi_list:
             return torch.empty(0, self.feat4_dim, device=f4.device)
 
-        rois = torch.cat(roi_list, dim=0)  # [N_total, 5]
+        rois = torch.cat(roi_list, dim=0)
 
         # ------------------------------------------------------------
         # ROIAlign → fixed spatial crops for each person
