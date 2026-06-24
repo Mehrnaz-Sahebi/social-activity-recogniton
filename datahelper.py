@@ -68,6 +68,7 @@ class DataHelper:
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
             self.summarize_annotations(all_annotations_df, "before")
+            # self.get_bbox_width_stats_per_sequence()
             all_annotations_df = self.preprocess_annotation(all_annotations_df)
             self.summarize_annotations(all_annotations_df, "after")
             all_annotations_df = (
@@ -356,3 +357,30 @@ class DataHelper:
             logging.info("\n" + frames_per_collective.to_string())
 
         logging.info("========================================")
+
+    def get_bbox_width_stats_per_sequence(self):
+        """
+        Compute min and max bounding-box width for each sequence.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Columns:
+            - sequence
+            - min_width
+            - max_width
+        """
+
+        df = self.annotations.copy()
+
+        # compute bbox width
+        df["bbox_width"] = df["x2"] - df["x1"]
+
+        stats = (
+            df.groupby("sequence")["bbox_width"]
+            .agg(min_width="min", max_width="max")
+            .reset_index()
+            .sort_values("sequence")
+        )
+
+        return stats

@@ -180,3 +180,4 @@ plt.grid(axis="y", linestyle="--", alpha=0.4)
 
 plt.tight_layout()
 plt.savefig("social_class_distribution_after.png")
+
