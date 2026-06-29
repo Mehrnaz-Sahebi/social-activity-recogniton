@@ -64,10 +64,14 @@ if conf.DATASET == "CAD":
     TRAIN_SEQUENCES = conf.CAD_TRAIN_SEQUENCES
     VALIDATION_SEQUENCES = conf.CAD_VALIDATION_SEQUENCES
     TEST_SEQUENCES = conf.CAD_TEST_SEQUENCES
+    NUM_INDIVIDUAL_CLASSES = conf.CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES
+    NUM_GROUP_CLASSES = conf.CAD_NUM_GROUP_ACTIVITY_CLASSES
 elif conf.DATASET == "volleyball":
     TRAIN_SEQUENCES = conf.VOLLEYBALL_TRAIN_SEQUENCES
     VALIDATION_SEQUENCES = conf.VOLLEYBALL_VALIDATION_SEQUENCES
     TEST_SEQUENCES = conf.VOLLEYBALL_TEST_SEQUENCES
+    NUM_INDIVIDUAL_CLASSES = conf.VOLLEYBALL_NUM_INDIVIDUAL_ACTIVITY_CLASSES
+    NUM_GROUP_CLASSES = conf.VOLLEYBALL_NUM_GROUP_ACTIVITY_CLASSES
 
 
 print(f"Train sequences: {TRAIN_SEQUENCES}")
@@ -149,15 +153,24 @@ def get_label_distribution(dataset, indices, label_col):
 
 
 #TODO to be fixed but it has nothing to do with datasets so ignore for now
+
 def build_model():
     if conf.MODEL_ARCHITECTURE == "with_context":
-        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False, use_gat=False).to(device)
+        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=False,
+                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
     elif conf.MODEL_ARCHITECTURE == "without_context":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False).to(device)
+        m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False,
+                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
     elif conf.MODEL_ARCHITECTURE == "end_to_end":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False).to(device)
+        m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False,
+                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
     elif conf.MODEL_ARCHITECTURE == "with_gat":
-        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False, use_gat=True).to(device)
+        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=True,
+                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
     else:
         raise ValueError(f"Invalid model architecture: {conf.MODEL_ARCHITECTURE}")
     for p in m.i3d_feature_extractor.parameters():

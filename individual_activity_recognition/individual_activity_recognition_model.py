@@ -14,7 +14,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         use_context,
         predict_group,
         use_gat,
-        num_person_classes = conf.CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES,
+        num_individual_classes = conf.CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES,
         num_group_classes = conf.CAD_NUM_GROUP_ACTIVITY_CLASSES,
         feat4_dim=1024,
         feat5_dim=2048,
@@ -37,7 +37,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         )
         self.person_fuse_norm = nn.LayerNorm(feat4_dim)
 
-        self.person_clf = PersonClassifier(num_classes=num_person_classes, input_dim=feat4_dim)
+        self.person_clf = PersonClassifier(num_classes=num_individual_classes, input_dim=feat4_dim)
 
         if use_context:
             self.context_fuse_norm = nn.LayerNorm(feat4_dim)

@@ -91,13 +91,13 @@ def get_label_distribution(indices, annotations_df, label_col):
 
 def build_model():
     if conf.MODEL_ARCHITECTURE == "with_context":
-        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False, use_gat=False).to(device)
+        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=False).to(device)
     elif conf.MODEL_ARCHITECTURE == "without_context":
         m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False).to(device)
     elif conf.MODEL_ARCHITECTURE == "end_to_end":
         m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False).to(device)
     elif conf.MODEL_ARCHITECTURE == "with_gat":
-        m = IndividualActivityRecognitionModel(use_context=True,  predict_group=False, use_gat=True).to(device)
+        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=True).to(device)
     else:
         raise ValueError(f"Invalid train_mode: {conf.MODEL_ARCHITECTURE}")
     for p in m.i3d_feature_extractor.parameters():
