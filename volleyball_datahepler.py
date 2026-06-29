@@ -86,11 +86,6 @@ class VolleyballDataHelper:
         self.annotations = all_annotations_df
 
     def _parse_line(self, line, sequence_id):
-        """
-        Parse one annotation line.
-        Format: {frame_file} {group_activity} [{action} X Y W H] ...
-        Returns a list of dicts, one per player.
-        """
         parts = line.strip().split()
         if len(parts) < 2:
             return []
@@ -101,11 +96,11 @@ class VolleyballDataHelper:
         rows = []
         i = 2
         while i + 4 < len(parts):
-            action = ACTION_LABELS.get(parts[i], -1)
-            x = float(parts[i + 1])
-            y = float(parts[i + 2])
-            w = float(parts[i + 3])
-            h = float(parts[i + 4])
+            x = float(parts[i])
+            y = float(parts[i + 1])
+            w = float(parts[i + 2])
+            h = float(parts[i + 3])
+            action = ACTION_LABELS.get(parts[i + 4], -1)
             rows.append({
                 "sequence": sequence_id,
                 "frame": frame_id,
