@@ -12,7 +12,7 @@ from sklearn.cluster import DBSCAN
 
 import conf
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 from social_cad_dataset import SocialCADDataset
 from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
 
@@ -22,7 +22,7 @@ from individual_activity_recognition.individual_activity_recognition_model impor
 
 # Specify the run to test
 TEST_RUN_ID = "2026-06-15_12-30-52"
-SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.TRAIN_MODE, TEST_RUN_ID)
+SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.MODEL_ARCHITECTURE, TEST_RUN_ID)
 
 assert os.path.isdir(SAVE_ROOT), f"Run directory not found: {SAVE_ROOT}"
 
@@ -172,7 +172,7 @@ def run_zone_clustering(df, ratio=1.2):
 # ============================================================
 #     LOAD DATASET & GENERATE NEW GROUP IDs
 # ============================================================
-datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
 original_annotations = datahelper.annotations.copy()
 
 print("Generating new group IDs using Zone-Based DBSCAN...")
@@ -192,7 +192,7 @@ transform = T.Compose([
     T.Normalize(mean=[0.45]*3, std=[0.225]*3)
 ])
 
-dataset = SocialCADDataset(datahelper, mode="fixed", num_frames=16, transform=transform)
+dataset = SocialCADDataset(datahelper, num_frames=16, transform=transform)
 print(f"Dataset loaded: {len(dataset)} clips with modified group IDs.\n")
 
 
@@ -209,16 +209,16 @@ def collate_fn(batch):
 
 
 def build_model():
-    if conf.TRAIN_MODE == "with_context":
+    if conf.MODEL_ARCHITECTURE == "with_context":
         m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=False).to(device)
-    elif conf.TRAIN_MODE == "without_context":
+    elif conf.MODEL_ARCHITECTURE == "without_context":
         m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False).to(device)
-    elif conf.TRAIN_MODE == "end_to_end":
+    elif conf.MODEL_ARCHITECTURE == "end_to_end":
         m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False).to(device)
-    elif conf.TRAIN_MODE == "with_gat":
+    elif conf.MODEL_ARCHITECTURE == "with_gat":
         m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=True).to(device)
     else:
-        raise ValueError(f"Invalid train_mode: {conf.TRAIN_MODE}")
+        raise ValueError(f"Invalid train_mode: {conf.MODEL_ARCHITECTURE}")
     return m
 
 
@@ -331,7 +331,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
             all_person_labels.append(person_labels.cpu().numpy())
             all_sequence_ids.extend(batch["sequence_id"])
 
-            if conf.TRAIN_MODE == "end_to_end":
+            if conf.MODEL_ARCHITECTURE == "end_to_end":
                 group_loss = group_criterion(group_logits, group_labels)
                 test_group_loss_sum += group_loss.item()
 
@@ -368,7 +368,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
         sequence_ids=all_sequence_ids,
         **({"group_preds": np.concatenate(all_group_preds),
             "group_labels": np.concatenate(all_group_labels)}
-           if conf.TRAIN_MODE == "end_to_end" else {})
+           if conf.MODEL_ARCHITECTURE == "end_to_end" else {})
     )
 
     # Classification report
@@ -389,7 +389,7 @@ for fold_idx, test_seqs in enumerate(seq_folds):
     print(f"  Person F1 (weighted): {test_person_f1:.4f}")
     print(f"  Person Loss:      {test_person_loss:.4f}")
 
-    if conf.TRAIN_MODE == "end_to_end":
+    if conf.MODEL_ARCHITECTURE == "end_to_end":
         all_group_preds = np.concatenate(all_group_preds)
         all_group_labels = np.concatenate(all_group_labels)
 
@@ -447,7 +447,7 @@ test_summary = {
     "person_std_f1": float(np.std(person_f1s)),
 }
 
-if conf.TRAIN_MODE == "end_to_end":
+if conf.MODEL_ARCHITECTURE == "end_to_end":
     group_accs = [r["group_accuracy"] for r in fold_test_results]
     group_f1s = [r["group_f1_weighted"] for r in fold_test_results]
     test_summary.update({
@@ -464,7 +464,7 @@ print(f"\n{'='*60}")
 print(f"  TEST COMPLETE")
 print(f"  Person Mean Accuracy: {np.mean(person_accs):.4f} ± {np.std(person_accs):.4f}")
 print(f"  Person Mean F1 (weighted): {np.mean(person_f1s):.4f} ± {np.std(person_f1s):.4f}")
-if conf.TRAIN_MODE == "end_to_end":
+if conf.MODEL_ARCHITECTURE == "end_to_end":
     print(f"  Group Mean Accuracy: {np.mean(group_accs):.4f} ± {np.std(group_accs):.4f}")
     print(f"  Group Mean F1 (weighted): {np.mean(group_f1s):.4f} ± {np.std(group_f1s):.4f}")
 for r in fold_test_results:

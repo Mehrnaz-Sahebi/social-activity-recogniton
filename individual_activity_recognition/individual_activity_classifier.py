@@ -1,7 +1,6 @@
 import torch.nn as nn
 
 import conf
-from conf import NUM_INDIVIDUAL_ACTIVITY_CLASSES
 
 
 class PersonClassifier(nn.Module):

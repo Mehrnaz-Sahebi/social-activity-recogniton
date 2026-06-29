@@ -9,7 +9,7 @@ import numpy as np
 
 import conf
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 
 
 def compute_iou(box1, box2, img_width, img_height):
@@ -43,15 +43,119 @@ def compute_iou(box1, box2, img_width, img_height):
     return intersection / union if union > 0 else 0.0
 
 
+def compute_ap(precisions, recalls):
+    """
+    Compute Average Precision using the 101-point interpolation (COCO-style).
+    precisions, recalls: 1-D arrays sorted by ascending recall.
+    """
+    precisions = np.array(precisions)
+    recalls = np.array(recalls)
+
+    # Append sentinel values
+    precisions = np.concatenate(([0.0], precisions, [0.0]))
+    recalls = np.concatenate(([0.0], recalls, [1.0]))
+
+    # Make precision monotonically decreasing from right
+    for i in range(len(precisions) - 2, -1, -1):
+        precisions[i] = max(precisions[i], precisions[i + 1])
+
+    # Integrate using step function (area under PR curve)
+    indices = np.where(recalls[1:] != recalls[:-1])[0] + 1
+    ap = np.sum((recalls[indices] - recalls[indices - 1]) * precisions[indices])
+    return float(ap)
+
+
+def compute_map(detections_df, ground_truth_df, iou_thresh):
+    """
+    Compute mAP@iou_thresh for the person class.
+
+    detections_df must have columns:
+        frame, x1, y1, x2, y2, sequence, img_width, img_height, confidence_score
+
+    ground_truth_df must have columns:
+        frame, x1, y1, x2, y2, sequence, img_width, img_height
+
+    Returns (mAP, precision_at_best_f1, recall_at_best_f1)
+    """
+    total_gt = len(ground_truth_df)
+    if total_gt == 0:
+        return 0.0, 0.0, 0.0
+
+    # Sort all detections by confidence descending — this is required for PR curve
+    detections_sorted = detections_df.sort_values("confidence_score", ascending=False).reset_index(drop=True)
+
+    # Track which GT boxes have already been matched to avoid double-counting
+    # Key: (sequence, frame, gt_index)
+    matched_gt = set()
+
+    tp_cumulative = []
+    fp_cumulative = []
+    tp_running = 0
+    fp_running = 0
+
+    for _, det in detections_sorted.iterrows():
+        seq_id = det["sequence"]
+        frame_num = det["frame"]
+        img_width = det["img_width"]
+        img_height = det["img_height"]
+
+        gt_group = ground_truth_df[
+            (ground_truth_df["sequence"] == seq_id) &
+            (ground_truth_df["frame"] == frame_num)
+        ]
+
+        if gt_group.empty:
+            fp_running += 1
+        else:
+            gt_boxes = gt_group.reset_index()  # keep original index for tracking
+
+            best_iou = 0.0
+            best_gt_key = None
+
+            for _, gt_row in gt_boxes.iterrows():
+                gt_key = (seq_id, frame_num, gt_row["index"])
+                if gt_key in matched_gt:
+                    continue
+                iou = compute_iou(det.to_dict(), gt_row.to_dict(), img_width, img_height)
+                if iou > best_iou:
+                    best_iou = iou
+                    best_gt_key = gt_key
+
+            if best_iou >= iou_thresh and best_gt_key is not None:
+                tp_running += 1
+                matched_gt.add(best_gt_key)
+            else:
+                fp_running += 1
+
+        tp_cumulative.append(tp_running)
+        fp_cumulative.append(fp_running)
+
+    tp_arr = np.array(tp_cumulative)
+    fp_arr = np.array(fp_cumulative)
+
+    precisions = tp_arr / (tp_arr + fp_arr + 1e-9)
+    recalls = tp_arr / (total_gt + 1e-9)
+
+    ap = compute_ap(precisions.tolist(), recalls.tolist())
+
+    # Also surface precision/recall at the point of best F1 for logging
+    f1_scores = 2 * precisions * recalls / (precisions + recalls + 1e-9)
+    best_idx = int(np.argmax(f1_scores))
+    best_precision = float(precisions[best_idx])
+    best_recall = float(recalls[best_idx])
+
+    return ap, best_precision, best_recall
+
+
 def run_detection_and_evaluation(conf_thresh, min_width_px, iou_thresh):
     """
     Run YOLO detection with given hyperparameters and evaluate against ground truth.
-    Returns (TP, FP, FN, F1)
+    Returns (mAP, precision, recall)
     """
-    datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=False)
+    datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=False)
     model = YOLO(paths.YOLO8_PATH)
 
-    NUM_SEQUENCES = conf.NUM_SEQUENCES
+    NUM_SEQUENCES = conf.CAD_NUM_SEQUENCES
     PERSON_CLASS_ID = 0
 
     rows = []
@@ -102,72 +206,27 @@ def run_detection_and_evaluation(conf_thresh, min_width_px, iou_thresh):
     gt_cols = ["frame", "x1", "y1", "x2", "y2", "sequence", "img_width", "img_height"]
     ground_truth = ground_truth[gt_cols]
 
-    # Evaluation
-    tp_total = 0
-    fp_total = 0
-    fn_total = 0
+    if detections.empty:
+        return 0.0, 0.0, 0.0
 
-    for (seq_id, frame_num), group in detections.groupby(["sequence", "frame"]):
-        gt_group = ground_truth[
-            (ground_truth["sequence"] == seq_id) & (ground_truth["frame"] == frame_num)
-            ]
-
-        if gt_group.empty:
-            fp_total += len(group)
-            continue
-
-        img_width = group.iloc[0]["img_width"]
-        img_height = group.iloc[0]["img_height"]
-
-        pred_boxes = group.to_dict("records")
-        gt_boxes = gt_group.to_dict("records")
-
-        matched_gt = set()
-        matched_pred = set()
-
-        for i, pred in enumerate(pred_boxes):
-            best_iou = 0.0
-            best_gt_idx = -1
-
-            for j, gt in enumerate(gt_boxes):
-                if j in matched_gt:
-                    continue
-                iou = compute_iou(pred, gt, img_width, img_height)
-                if iou > best_iou:
-                    best_iou = iou
-                    best_gt_idx = j
-
-            if best_iou >= iou_thresh:
-                tp_total += 1
-                matched_pred.add(i)
-                matched_gt.add(best_gt_idx)
-            else:
-                fp_total += 1
-
-        fn_total += len(gt_boxes) - len(matched_gt)
-
-    # Compute metrics
-    precision = tp_total / (tp_total + fp_total) if (tp_total + fp_total) > 0 else 0
-    recall = tp_total / (tp_total + fn_total) if (tp_total + fn_total) > 0 else 0
-    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
-
-    return tp_total, fp_total, fn_total, f1
+    map_score, precision, recall = compute_map(detections, ground_truth, iou_thresh)
+    return map_score, precision, recall
 
 
 def objective(params):
     """
     Objective function for Bayesian optimization.
-    Returns negative F1 (because we minimize).
+    Returns negative mAP (because we minimize).
     """
     conf_thresh, min_width_px, iou_thresh = params
 
     print(f"\nTrying: conf={conf_thresh:.3f}, min_width={min_width_px}, iou={iou_thresh:.3f}")
 
-    tp, fp, fn, f1 = run_detection_and_evaluation(conf_thresh, min_width_px, iou_thresh)
+    map_score, precision, recall = run_detection_and_evaluation(conf_thresh, min_width_px, iou_thresh)
 
-    print(f"  TP={tp}, FP={fp}, FN={fn}, F1={f1:.4f}")
+    print(f"  mAP={map_score:.4f}, Precision={precision:.4f}, Recall={recall:.4f}")
 
-    return -f1  # Negative because we minimize
+    return -map_score  # Negative because we minimize
 
 
 if __name__ == "__main__":
@@ -185,7 +244,7 @@ if __name__ == "__main__":
     result = gp_minimize(
         objective,
         space,
-        n_calls=40,  # Number of evaluations
+        n_calls=40,
         random_state=42,
         verbose=False
     )
@@ -194,7 +253,7 @@ if __name__ == "__main__":
     best_conf = result.x[0]
     best_min_width = result.x[1]
     best_iou = result.x[2]
-    best_f1 = -result.fun
+    best_map = -result.fun
 
     print("\n" + "=" * 60)
     print("OPTIMIZATION COMPLETE")
@@ -202,15 +261,15 @@ if __name__ == "__main__":
     print(f"Best confidence threshold: {best_conf:.3f}")
     print(f"Best min width (px): {best_min_width}")
     print(f"Best IoU threshold: {best_iou:.3f}")
-    print(f"Best F1 Score: {best_f1:.4f}")
+    print(f"Best mAP: {best_map:.4f}")
     print("=" * 60)
 
     # Run final detection with best params and save
     print("\nRunning final detection with best parameters...")
-    datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+    datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
     model = YOLO(paths.YOLO8_PATH)
 
-    NUM_SEQUENCES = conf.NUM_SEQUENCES
+    NUM_SEQUENCES = conf.CAD_NUM_SEQUENCES
     PERSON_CLASS_ID = 0
 
     rows = []

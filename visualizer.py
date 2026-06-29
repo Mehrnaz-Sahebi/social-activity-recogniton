@@ -5,7 +5,7 @@ import numpy as np
 import os
 
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 
 class Visualizer:
 
@@ -95,7 +95,7 @@ class Visualizer:
 
         cv2.destroyAllWindows()
 
-datahelper = DataHelper(sequences_dir=paths.SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
-# visualizer = Visualizer(datahelper.annotations, paths.SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
+datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+# visualizer = Visualizer(datahelper.annotations, paths.CAD_SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
 # visualizer.visualize_frame("12",481)
 print(datahelper.get_bbox_width_stats_per_sequence())

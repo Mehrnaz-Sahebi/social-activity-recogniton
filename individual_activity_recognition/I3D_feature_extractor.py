@@ -14,7 +14,8 @@ class I3DFeatureExtractor(nn.Module):
 
         # Pretrained I3D (ResNet‑50 backbone)
         self.backbone = i3d_r50(pretrained=pretrained)
-
+        # for i, b in enumerate(self.backbone.blocks):
+        #     print(i, b)
         # Buffers for captured activations
         self.feat_4f = None
         self.feat_5c = None

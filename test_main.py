@@ -1,16 +1,16 @@
 import cv2
 
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 from visualizer import Visualizer
 
-datahelper = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
 #!/usr/bin/env python3
 """
 Count total number of frame images in Social-CAD sequences.
 
 Assumptions:
-- sequences live in paths.SEQUENCES_DIR (or paths.SEQUENCE_DIR if that's your name)
+- sequences live in paths.CAD_SEQUENCES_DIR (or paths.SEQUENCE_DIR if that's your name)
 - each sequence folder is named like: seq01, seq02, ...
 - frames inside are PNG files named like: frame0001.png (i.e., frame####.png)
 
@@ -22,9 +22,9 @@ import os
 import re
 from collections import defaultdict
 
-import paths  # must define SEQUENCES_DIR (or SEQUENCE_DIR)
+import paths  # must define CAD_SEQUENCES_DIR (or SEQUENCE_DIR)
 
-SEQ_DIR_ATTR_CANDIDATES = ["SEQUENCES_DIR", "SEQUENCE_DIR"]
+SEQ_DIR_ATTR_CANDIDATES = ["CAD_SEQUENCES_DIR", "SEQUENCE_DIR"]
 FRAME_RE = re.compile(r"^frame\d{4}\.png$", re.IGNORECASE)
 
 
@@ -75,7 +75,7 @@ if __name__ == "__main__":
 # cv2.imshow("", frame[0])
 # cv2.waitKey(0)
 # cv2.destroyAllWindows()
-# visualizer = Visualizer(datahelper.annotations, paths.SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
+# visualizer = Visualizer(datahelper.annotations, paths.CAD_SEQUENCES_DIR, paths.VISUALIZED_WITH_GROUND_TRUTH_DIR)
 # visualizer.save_sequence(12)
 # # visualizer.play_sequence(22)
 # import cv2

@@ -5,7 +5,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 
 # Import your zone-based K-Means
 from zone_based_kmeans import zone_based_kmeans
@@ -78,7 +78,7 @@ def visualize_frame_clustering_kmeans(
 
     # 5. Load image
     frame_file_name = f"frame{frame_number:04d}.jpg"
-    image_path = os.path.join(paths.SEQUENCES_DIR, f"seq{sequence_number:02d}", frame_file_name)
+    image_path = os.path.join(paths.CAD_SEQUENCES_DIR, f"seq{sequence_number:02d}", frame_file_name)
 
     if os.path.exists(image_path):
         img = cv2.imread(image_path)
@@ -154,8 +154,8 @@ def visualize_frame_clustering_kmeans(
 
     print(f"K-Means visualization saved to: {save_path}")
 
-datahelper = DataHelper(
-        sequences_dir=paths.SEQUENCES_DIR,
+datahelper = SocialCADDataHelper(
+        sequences_dir=paths.CAD_SEQUENCES_DIR,
         annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
         reload=True
     )

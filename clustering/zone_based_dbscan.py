@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 from sklearn.cluster import DBSCAN
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 
 
 def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
@@ -90,7 +90,7 @@ def run_zone_clustering(df, ratio=1.5):
     return df
 
 
-datahelper = DataHelper(sequences_dir=paths.SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
 df = datahelper.annotations
 df_copy = df.copy()
 

@@ -6,44 +6,37 @@ import cv2
 from PIL import Image
 import numpy as np
 
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 
 
 class SocialCADDataset(Dataset):
     def __init__(self,
-                 reader: DataHelper,
-                 mode: str = "fixed",
+                 reader: SocialCADDataHelper,
                  num_frames: int = 16,
                  transform=None):
         self.reader = reader
-        self.mode = mode
         self.num_frames = num_frames
         self.transform = transform
 
         self.sequences = reader.sequences
-
-        # Pre-load annotations DataFrame
         self.ann = reader.annotations
 
+        self.clips = reader.annotations.copy()[['sequence', 'frame']].drop_duplicates().reset_index(drop=True)
+
     def __len__(self):
-        return len(self.ann)
+        return len(self.clips)
 
     def __getitem__(self, idx):
-        central_frame_num, frame_files = self.reader.get_frames_paths_for_clip(idx)
-        seq_id = int(self.ann.iloc[idx]["sequence"])
+        seq_id = int(self.clips.iloc[idx]["sequence"])
+        frame = int(self.clips.iloc[idx]["frame"])
+        frame_files = self.reader.get_frames_paths_for_clip(seq_id, frame)
 
         frames = []
-        annotation_for_clip = []
 
-        if self.mode == "fixed":
-            selected_frames = self.sample_frames(frame_files, self.num_frames, mode="uniform")
-        elif self.mode == "full":
-            selected_frames = frame_files
-        else:
-            raise ValueError(f"Unknown mode {self.mode}")
+        selected_frames = frame_files
+
 
         for f in selected_frames:
-            frame_id = int(os.path.splitext(os.path.basename(f))[0].replace("frame", ""))
             frame_path = f
 
             img = cv2.imread(frame_path)
@@ -59,17 +52,17 @@ class SocialCADDataset(Dataset):
 
         ann = self.ann[
             (self.ann.sequence == seq_id) &
-            (self.ann.frame == central_frame_num)
+            (self.ann.frame == frame)
         ]
 
         ann_dict = {
-            "frame_id": central_frame_num,
+            "frame_id": frame,
             "boxes": torch.tensor(ann[['x1','y1','x2','y2']].values, dtype=torch.float32),
             "person_actions": torch.tensor(ann['action'].values, dtype=torch.int64),
             "social_activity": torch.tensor(ann['social_activity'].values, dtype=torch.int64),
             "track_ids": torch.tensor(ann['track_id'].values, dtype=torch.int64),
             "group_ids": torch.tensor(ann['group_id'].values, dtype=torch.int64),
-            "group_activity": torch.tensor(ann['collective_activity'].values, dtype=torch.int64),
+            "group_activity": torch.tensor(ann['group_activity'].values, dtype=torch.int64),
         }
 
         frames = torch.stack(frames)  # [T, 3, H, W]
@@ -80,18 +73,3 @@ class SocialCADDataset(Dataset):
             "frames": frames,
             "annotations": ann_dict
         }
-
-
-    def sample_frames(self, frame_paths, num_frames, mode="uniform"):
-        n = len(frame_paths)
-
-        if n >= num_frames:
-            if mode == "uniform":
-                idxs = np.linspace(0, n - 1, num_frames, dtype=int)
-            elif mode == "random":
-                start = np.random.randint(0, max(1, n - num_frames + 1))
-                idxs = range(start, start + num_frames)
-        else:
-            idxs = list(range(n)) + [n - 1] * (num_frames - n)
-
-        return [frame_paths[i] for i in idxs]

@@ -3,7 +3,7 @@ import numpy as np
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score
 import paths
-from datahelper import DataHelper
+from social_cad_datahelper import SocialCADDataHelper
 
 
 def detect_zones(frame_df, fallback_zones=2):
@@ -268,8 +268,8 @@ def evaluate_ari(ground_truth_df, predicted_df):
     return frame_results, summary
 
 
-datahelper = DataHelper(
-    sequences_dir=paths.SEQUENCES_DIR,
+datahelper = SocialCADDataHelper(
+    sequences_dir=paths.CAD_SEQUENCES_DIR,
     annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
     reload=True
 )

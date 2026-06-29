@@ -1,6 +1,5 @@
 import torch.nn as nn
 import conf
-from conf import NUM_GROUP_ACTIVITY_CLASSES
 
 
 class GroupClassifier(nn.Module):

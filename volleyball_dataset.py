@@ -1,0 +1,68 @@
+import torch
+from torch.utils.data import Dataset
+import cv2
+from PIL import Image
+import numpy as np
+
+from volleyball_datahepler import VolleyballDataHelper
+
+
+class VolleyballDataset(Dataset):
+
+    def __init__(self, reader: VolleyballDataHelper, num_frames=41, transform=None):
+        self.reader = reader
+        self.num_frames = num_frames
+        self.transform = transform
+
+        self.sequences = reader.sequences
+        self.ann = reader.annotations
+
+        self.clips = reader.annotations.copy()[['sequence', 'frame']].drop_duplicates().reset_index(drop=True)
+
+    def __len__(self):
+        return len(self.clips)
+
+    def __getitem__(self, idx):
+        seq_id = int(self.clips.iloc[idx]["sequence"])
+        frame = int(self.clips.iloc[idx]["frame"])
+        frame_files = self.reader.get_frames_paths_for_clip(seq_id, frame)
+
+        frames = []
+
+        selected_frames = frame_files
+
+        for f in selected_frames:
+            frame_path = f
+
+            img = cv2.imread(frame_path)
+            img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+            img = Image.fromarray(img)
+
+            if self.transform:
+                img = self.transform(img)
+            else:
+                img = torch.from_numpy(np.array(img)).permute(2, 0, 1).float() / 255.0
+
+            frames.append(img)
+
+        ann = self.ann[
+            (self.ann.sequence == seq_id) &
+            (self.ann.frame == frame)
+            ]
+
+        ann_dict = {
+            "frame_id": frame,
+            "boxes": torch.tensor(ann[['x1', 'y1', 'x2', 'y2']].values, dtype=torch.float32),
+            "person_actions": torch.tensor(ann['action'].values, dtype=torch.int64),
+            "group_activity": torch.tensor(ann['group_activity'].values, dtype=torch.int64),
+        }
+
+        frames = torch.stack(frames)  # [T, 3, H, W]
+        frames = frames.permute(1, 0, 2, 3)  # [3, T, H, W]
+
+        return {
+            "sequence_id": seq_id,
+            "frames": frames,
+            "annotations": ann_dict
+        }
+

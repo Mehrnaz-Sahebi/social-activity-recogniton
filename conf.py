@@ -1,19 +1,44 @@
+# Choose Dataset
+# DATASET = "volleyball"
+DATASET = "CAD"
 
-# dataset information
-NUM_SEQUENCES = 44
-cols = [
-                "frame",
-                "x1", "y1", "x2", "y2",
-                "action",
-                "social_activity",
-                "track_id",
-                "group_id",
-            ]
-NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
-NUM_GROUP_ACTIVITY_CLASSES = 5
+# Choose running platform
+PLATFORM = "local"
+# PLATFORM = "colab"
+# PLATFORM = "kaggle"
 
-# individual activity recognition
-## original_dataloader config
+# Choose Running Mode
+RUN_MODE = "train"
+# RUN_MODE = "test"
+
+# Choose what bounding boxes to use
+BOUNDING_BOXES = "ground_truth"
+# BOUNDING_BOXES = "detected"
+
+# CAD information
+CAD_NUM_SEQUENCES = 44
+CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
+CAD_NUM_GROUP_ACTIVITY_CLASSES = 5
+CAD_NUM_SOCIAL_ACTIVITY_CLASSES = 5
+CAD_NUM_FRAMES_PER_CLIP = 16
+CAD_TEST_SEQUENCES = [11, 15, 16, 21, 25, 28, 29, 32, 33, 34, 35, 36, 44]
+CAD_TRAIN_SEQUENCES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+12, 13, 14, 17, 18, 19, 20,
+22, 23, 24, 26, 27, 30, 31,
+37, 38, 39, 40, 41, 42, 43]
+CAD_VALIDATION_SEQUENCES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+# Volleyball Dataset information
+VOLLEYBALL_NUM_SEQUENCES = 55
+VOLLEYBALL_NUM_INDIVIDUAL_ACTIVITY_CLASSES = 9
+VOLLEYBALL_NUM_GROUP_ACTIVITY_CLASSES = 8
+VOLLEYBALL_NUM_FRAMES_PER_CLIP = 41
+VOLLEYBALL_TEST_SEQUENCES = [4, 5, 9, 11, 14, 20, 21, 25, 29, 34, 35, 37, 43, 44, 45, 47]
+VOLLEYBALL_TRAIN_SEQUENCES = [1, 3, 6, 7, 10, 13, 15, 16, 18, 22, 23, 31, 32, 36, 38, 39, 40, 41, 42, 48, 50, 52, 53, 54]
+VOLLEYBALL_VALIDATION_SEQUENCES = [0, 2, 8, 12, 17, 19, 24, 26, 27, 28, 30, 33, 46, 49, 51]
+
+
+## dataloader config
 BATCH_SIZE = 4
 SHUFFLE = True
 NUM_WORKERS = 4
@@ -22,10 +47,10 @@ NUM_EPOCHS = 100
 
 
 ## training
-# TRAIN_MODE = "without_context"
-# TRAIN_MODE = "with_context"
-# TRAIN_MODE = "end_to_end"
-TRAIN_MODE = "with_gat"
+# MODEL_ARCHITECTURE = "without_context"
+# MODEL_ARCHITECTURE = "with_context"
+# MODEL_ARCHITECTURE = "end_to_end"
+MODEL_ARCHITECTURE = "with_gat"
 PERSON_LOSS_FACTOR = 10
 
 WEIGHT_DECAY = 1e-4

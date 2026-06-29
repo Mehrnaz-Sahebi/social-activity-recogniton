@@ -210,8 +210,8 @@ def build_matched_df(pred_df, gt_df, iou_thresh=0.5):
 # ── Load data ──────────────────────────────────────────────────────────────────
 pred_df = pd.read_csv(os.path.join(paths.TRACKING_RESULTS_DIR, "raw_tracking_results.csv"))
 
-from datahelper import DataHelper
-dh = DataHelper(paths.SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=False)
+from social_cad_datahelper import SocialCADDataHelper
+dh = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=False)
 gt_df = dh.annotations.copy()
 
 # ── Run evaluation ─────────────────────────────────────────────────────────────
