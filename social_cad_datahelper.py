@@ -2,6 +2,10 @@ import os
 import pandas as pd
 import cv2
 import logging
+
+import conf
+import paths
+
 logging.basicConfig(level=logging.INFO)
 
 cols = [
@@ -76,7 +80,7 @@ class SocialCADDataHelper:
                 self.sequences.append(seq_id)
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
-            self.summarize_annotations(all_annotations_df, "before")
+            # self.summarize_annotations(all_annotations_df, "before")
             # self.get_bbox_width_stats_per_sequence()
             all_annotations_df = self.preprocess_annotation(all_annotations_df)
             # self.summarize_annotations(all_annotations_df, "after")
@@ -282,29 +286,29 @@ class SocialCADDataHelper:
         # 2) Remove frames containing action == 1
         #    AND remove all rows with the same (sequence, frame)
         # -------------------------------------------------------
-        na_mask = df["action"] == 1
-        if na_mask.any():
-            bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
-            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
-
-            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
-            keep_mask = ~full_index.isin(bad_frame_index)
-            df = df.loc[keep_mask].reset_index(drop=True)
+        # na_mask = df["action"] == 1
+        # if na_mask.any():
+        #     bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
+        #     bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+        #
+        #     full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+        #     keep_mask = ~full_index.isin(bad_frame_index)
+        #     df = df.loc[keep_mask].reset_index(drop=True)
 
         # -------------------------------------------------------
         # 3) Remove ANY frame that contains negative coords
         #    same logic: drop entire (sequence, frame)
         # -------------------------------------------------------
-        coord_cols = ["x1", "y1", "x2", "y2"]
-        neg_mask = (df[coord_cols] < 0).any(axis=1)
-
-        if neg_mask.any():
-            bad_frames = df.loc[neg_mask, ["sequence", "frame"]].drop_duplicates()
-            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
-
-            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
-            keep_mask = ~full_index.isin(bad_frame_index)
-            df = df.loc[keep_mask].reset_index(drop=True)
+        # coord_cols = ["x1", "y1", "x2", "y2"]
+        # neg_mask = (df[coord_cols] < 0).any(axis=1)
+        #
+        # if neg_mask.any():
+        #     bad_frames = df.loc[neg_mask, ["sequence", "frame"]].drop_duplicates()
+        #     bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+        #
+        #     full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+        #     keep_mask = ~full_index.isin(bad_frame_index)
+        #     df = df.loc[keep_mask].reset_index(drop=True)
 
         # -------------------------------------------------------
         # 4) Now shift action labels:
@@ -371,7 +375,22 @@ class SocialCADDataHelper:
             )
             logging.info("Unique frames per group_activity (frame-level):")
             logging.info("\n" + frames_per_group.to_string())
+        people_per_frame = (
+            df.groupby(["sequence", "frame"])
+            .size()
+            .rename("num_people")
+            .reset_index()
+        )
 
+        stats = {
+            "min_people_per_frame": int(people_per_frame["num_people"].min()),
+            "max_people_per_frame": int(people_per_frame["num_people"].max()),
+            "mean_people_per_frame": float(people_per_frame["num_people"].mean()),
+        }
+        logging.info("People per frame statistics:")
+        logging.info(f"Min people in a frame: {stats['min_people_per_frame']}")
+        logging.info(f"Max people in a frame: {stats['max_people_per_frame']}")
+        logging.info(f"Mean people per frame: {stats['mean_people_per_frame']:.2f}")
         logging.info("========================================")
 
     def get_bbox_width_stats_per_sequence(self):
@@ -400,3 +419,5 @@ class SocialCADDataHelper:
         )
 
         return stats
+
+datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR)
