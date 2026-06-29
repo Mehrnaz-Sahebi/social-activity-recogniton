@@ -6,12 +6,12 @@ import re
 import pandas as pd
 import torch
 import torchvision
+print(torchvision.__version__)
 from torchvision.models.detection import (
     fasterrcnn_resnet50_fpn_v2,
     FasterRCNN_ResNet50_FPN_V2_Weights,
 )
 from PIL import Image
-from torchvision.transforms.functional import to_tensor
 
 import conf
 import paths
@@ -20,20 +20,20 @@ from social_cad_datahelper import SocialCADDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH          = 0.40   # discard detections below this score
+CONF_THRESH          = 0.65   # discard detections below this score
 NMS_IOU              = 0.45   # IoU threshold inside the RPN/box NMS
-MAX_DETS_PER_IMAGE   = 100    # cap on returned boxes per image
-MIN_WIDTH_PX         = 22     # discard boxes narrower than this (pixels)
+MAX_DETS_PER_IMAGE   = 9      # cap on returned boxes per image
+MIN_WIDTH_PX         = 26     # discard boxes narrower than this (pixels)
 PERSON_CLASS_ID      = 1      # COCO label: 0=background, 1=person
-IOU_EVAL_THRESH      = 0.3
+IOU_EVAL_THRESH      = 0.26
 
-OUTPUT_FILENAME = "raw_tracking_results.csv"
+OUTPUT_FILENAME = "CAD_faster_rcnn_detection_results.csv"
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 # ──────────────────────────────────────────────
-# Helpers  (identical to run_yolo_inference.py)
+# Helpers
 # ──────────────────────────────────────────────
 
 def frame_id_from_path(img_path: str) -> int:
@@ -122,7 +122,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 # ──────────────────────────────────────────────
 
 def main():
-    os.makedirs(paths.TRACKING_RESULTS_DIR, exist_ok=True)
+    os.makedirs(paths.DETECTION_RESULTS_DIR, exist_ok=True)
 
     datahelper = SocialCADDataHelper(
         sequences_dir=paths.CAD_SEQUENCES_DIR,
@@ -132,12 +132,19 @@ def main():
 
     # Weights download automatically on first run (~170 MB)
     weights = FasterRCNN_ResNet50_FPN_V2_Weights.COCO_V1
-    model = fasterrcnn_resnet50_fpn_v2(
-        weights=weights,
-        box_score_thresh=CONF_THRESH,
-        box_nms_thresh=NMS_IOU,
-        box_detections_per_img=MAX_DETS_PER_IMAGE,
-    )
+
+    # Construct with weights only — hyperparams are patched below
+    model = fasterrcnn_resnet50_fpn_v2(weights=weights)
+
+    # Patch hyperparams directly so editing the constants at the top always takes effect
+    model.roi_heads.score_thresh       = CONF_THRESH
+    model.roi_heads.nms_thresh         = NMS_IOU
+    model.roi_heads.detections_per_img = MAX_DETS_PER_IMAGE
+    print("ROI score thresh:", model.roi_heads.score_thresh)
+    print("ROI NMS:", model.roi_heads.nms_thresh)
+    print("ROI max dets:", model.roi_heads.detections_per_img)
+
+    print("RPN NMS:", model.rpn.nms_thresh)
     model.to(DEVICE)
     model.eval()
 
@@ -158,7 +165,6 @@ def main():
             img_pil = Image.open(img_path).convert("RGB")
             img_w, img_h = img_pil.size
 
-            # torchvision models expect a list of tensors
             img_tensor = transform(img_pil).to(DEVICE)
             with torch.no_grad():
                 outputs = model([img_tensor])[0]
@@ -193,7 +199,7 @@ def main():
           .sort_values(["sequence", "frame"])
           .reset_index(drop=True))
 
-    out_path = os.path.join(paths.TRACKING_RESULTS_DIR, OUTPUT_FILENAME)
+    out_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_FILENAME)
     df.to_csv(out_path, index=False)
     print(f"\n{len(df)} detections → {out_path}")
 

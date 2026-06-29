@@ -1,11 +1,12 @@
-# run_yolo_inference.py
+# run_detr_inference.py
 
 import os
 import re
 
 import pandas as pd
+import torch
+from transformers import DetrImageProcessor, DetrForObjectDetection
 from PIL import Image
-from ultralytics import YOLO
 
 import conf
 import paths
@@ -14,18 +15,27 @@ from social_cad_datahelper import SocialCADDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
+# DETR has no NMS — the transformer decoder produces non-duplicate predictions
+# by design. The only knobs at inference time are:
+#   CONF_THRESH    : minimum softmax score to keep a box
+#   MIN_WIDTH_PX   : same spatial filter as the other scripts
+# DETR uses the same COCO label space as Faster R-CNN (person = 1).
 CONF_THRESH     = 0.40
-NMS_IOU         = 0.45
 MIN_WIDTH_PX    = 26
-PERSON_CLASS_ID = 0
+PERSON_CLASS_ID = 1      # COCO: 0=N/A, 1=person
 IOU_EVAL_THRESH = 0.26
-MAX_DET = 9
 
-OUTPUT_FILENAME = "raw_tracking_results.csv"
+# Pretrained checkpoint — downloads automatically on first run (~160 MB)
+# Options: "facebook/detr-resnet-50"  or  "facebook/detr-resnet-101"
+CHECKPOINT = "facebook/detr-resnet-50"
+
+OUTPUT_FILENAME = "CAD_detr_detection_results.csv"
+
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 # ──────────────────────────────────────────────
-# Helpers
+# Helpers  (identical to the other inference scripts)
 # ──────────────────────────────────────────────
 
 def frame_id_from_path(img_path: str) -> int:
@@ -79,7 +89,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 
             total_fn += len(gt_boxes) - len(matched_gt)
 
-    # AP via 11-point Pascal VOC interpolation
     order = sorted(range(len(all_scores)), key=lambda i: -all_scores[i])
     total_gt = total_tp + total_fn
     tp_cum = fp_cum = 0
@@ -110,20 +119,25 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
             "precision": prec, "recall": rec, "f1": f1, "AP": ap}
 
 
-
 # ──────────────────────────────────────────────
 # Main
 # ──────────────────────────────────────────────
 
 def main():
-    os.makedirs(paths.TRACKING_RESULTS_DIR, exist_ok=True)
+    os.makedirs(paths.DETECTION_RESULTS_DIR, exist_ok=True)
 
     datahelper = SocialCADDataHelper(
         sequences_dir=paths.CAD_SEQUENCES_DIR,
         annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
         reload=False,
     )
-    model = YOLO(paths.YOLO8_PATH)
+
+    # Processor handles resizing/padding/pixel normalisation expected by DETR.
+    # Model weights download automatically on first run.
+    processor = DetrImageProcessor.from_pretrained(CHECKPOINT)
+    model = DetrForObjectDetection.from_pretrained(CHECKPOINT)
+    model.to(DEVICE)
+    model.eval()
 
     records = []
 
@@ -136,27 +150,41 @@ def main():
 
         for img_path in frame_paths:
             frame_id = frame_id_from_path(img_path)
-            img = Image.open(img_path)
-            img_w, img_h = img.size
+            img_pil = Image.open(img_path).convert("RGB")
+            img_w, img_h = img_pil.size
 
-            for result in model.predict(source=img_path, conf=CONF_THRESH,iou=NMS_IOU, max_det=MAX_DET, verbose=False):
-                for box in result.boxes:
-                    if int(box.cls.item()) != PERSON_CLASS_ID:
-                        continue
-                    x1, y1, x2, y2 = box.xyxy[0].tolist()
-                    if (x2 - x1) < MIN_WIDTH_PX:
-                        continue
-                    records.append({
-                        "sequence":         seq_id,
-                        "frame":            frame_id,
-                        "x1":               (x1 / img_w) * 100,
-                        "y1":               (y1 / img_h) * 100,
-                        "x2":               (x2 / img_w) * 100,
-                        "y2":               (y2 / img_h) * 100,
-                        "confidence_score": float(box.conf.item()),
-                        "img_width":        img_w,
-                        "img_height":       img_h,
-                    })
+            inputs = processor(images=img_pil, return_tensors="pt").to(DEVICE)
+            with torch.no_grad():
+                outputs = model(**inputs)
+
+            # post_process_object_detection rescales boxes back to pixel coords
+            # and applies the confidence threshold in one call.
+            target_sizes = torch.tensor([[img_h, img_w]], device=DEVICE)
+            results = processor.post_process_object_detection(
+                outputs,
+                threshold=CONF_THRESH,
+                target_sizes=target_sizes,
+            )[0]
+
+            for score, label, box in zip(
+                results["scores"], results["labels"], results["boxes"]
+            ):
+                if int(label) != PERSON_CLASS_ID:
+                    continue
+                x1, y1, x2, y2 = box.tolist()
+                if (x2 - x1) < MIN_WIDTH_PX:
+                    continue
+                records.append({
+                    "sequence":         seq_id,
+                    "frame":            frame_id,
+                    "x1":               (x1 / img_w) * 100,
+                    "y1":               (y1 / img_h) * 100,
+                    "x2":               (x2 / img_w) * 100,
+                    "y2":               (y2 / img_h) * 100,
+                    "confidence_score": float(score),
+                    "img_width":        img_w,
+                    "img_height":       img_h,
+                })
 
     if not records:
         print("No detections found.")
@@ -166,7 +194,7 @@ def main():
           .sort_values(["sequence", "frame"])
           .reset_index(drop=True))
 
-    out_path = os.path.join(paths.TRACKING_RESULTS_DIR, OUTPUT_FILENAME)
+    out_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_FILENAME)
     df.to_csv(out_path, index=False)
     print(f"\n{len(df)} detections → {out_path}")
 
