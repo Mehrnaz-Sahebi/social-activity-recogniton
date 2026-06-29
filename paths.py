@@ -18,7 +18,7 @@ elif PLATFORM == "colab":
 elif PLATFORM == "kaggle":
     SOCIAL_CAD_ANNOTATIONS_DIR = ""
     CAD_SEQUENCES_DIR = ""
-    VOLLEYBALL_ANNOTATIONS_DIR = "kaggle/working/HAR/volleyball_annotations"
+    VOLLEYBALL_ANNOTATIONS_DIR = "/kaggle/working/HAR/volleyball_annotations"
     VOLLEYBALL_SEQUENCES_DIR = "/kaggle/input/datasets/sherif31/group-activity-recognition-volleyball/videos"
     YOLO8_PATH = "/kaggle/working/HAR/social-activity-recognition/models/pretrained/yolov8n.pt"
     TRACKING_RESULTS_DIR = "/kaggle/working/HAR/results/tracking_results"
