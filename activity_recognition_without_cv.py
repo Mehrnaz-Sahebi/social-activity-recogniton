@@ -245,6 +245,14 @@ if conf.RUN_MODE == "train":
         num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
         collate_fn=collate_fn
     )
+    # Phase 2 combined loader
+    combined_indices = train_indices + val_indices
+    combined_loader = DataLoader(
+        Subset(dataset, combined_indices),
+        batch_size=conf.BATCH_SIZE, shuffle=True,
+        num_workers=conf.NUM_WORKERS, pin_memory=conf.PIN_MEMORY,
+        collate_fn=collate_fn
+    )
 
 elif conf.RUN_MODE == "test":
     with open(os.path.join(logs_dir, "test_sequences.json"), "w") as f:
@@ -278,23 +286,26 @@ resume_epoch   = 0
 patience          = conf.PATIENCE
 epochs_no_improve = 0
 
+best_epoch = None
 if conf.RUN_MODE == "train" and START_EPOCH > 1:
-    ckpt_path = os.path.join(weights_dir, f"epoch_{START_EPOCH - 1:03d}.pth")
+    phase2_weights_dir = os.path.join(weights_dir, "phase2")
+    ckpt_path = os.path.join(phase2_weights_dir, f"epoch_{START_EPOCH - 1:03d}.pth")
     if os.path.isfile(ckpt_path):
-        print(f"  Resuming from epoch {START_EPOCH} (loading {ckpt_path})")
+        print(f"Resuming Phase 2 from {ckpt_path}")
         ckpt = torch.load(ckpt_path, map_location=device)
         model.load_state_dict(ckpt["model"])
         optimizer.load_state_dict(ckpt["optimizer"])
-        best_acc          = ckpt.get("best_acc", 0.0)
-        batch_counter     = ckpt.get("batch_counter", 0)
-        epochs_no_improve = ckpt.get("epochs_no_improve", 0)
-        resume_epoch      = START_EPOCH - 1
-        if os.path.isfile(epoch_log_path):
-            with open(epoch_log_path) as f:
-                train_log = json.load(f)
-            train_log = [e for e in train_log if e["epoch"] < START_EPOCH]
+        batch_counter = ckpt.get("batch_counter", 0)
+        best_acc = ckpt.get("best_acc", 0.0)
+        # Read best_epoch from Phase 1 result
+        with open(os.path.join(logs_dir, "phase1_result.json")) as f:
+            best_epoch = json.load(f)["best_epoch"]
     else:
-        print(f"  WARNING: checkpoint {ckpt_path} not found. Starting from epoch 1.")
+        print("Checkpoint not found. Starting Phase 2 from scratch.")
+        batch_counter = 0
+        best_acc = 0.0
+        best_epoch = None  # Will be found in Phase 1
+
 
 experiment_config = {
     "run_id":             RUN_ID,
@@ -383,23 +394,162 @@ def run_eval(loader, split_name, epoch_label):
 
 if conf.RUN_MODE == "train":
 
-    for epoch in range(resume_epoch, conf.NUM_EPOCHS):
+    phase1_weights_dir = os.path.join(weights_dir, "phase1")
+    phase2_weights_dir = os.path.join(weights_dir, "phase2")
+    os.makedirs(phase1_weights_dir, exist_ok=True)
+    os.makedirs(phase2_weights_dir, exist_ok=True)
 
-        # --- TRAIN ---
+    # ────────────────────────────────────────────────────────
+    # PHASE 1: Train on train split only with early stopping
+    # ────────────────────────────────────────────────────────
+
+    if best_epoch is None:  # Skip if resuming Phase 2
+        print("\n" + "="*60)
+        print("  PHASE 1: Finding best epoch via early stopping")
+        print("="*60 + "\n")
+
+        p1_best_acc = 0.0
+        p1_epochs_no_improve = 0
+        p1_batch_counter = 0
+
+        for epoch in range(conf.NUM_EPOCHS):
+
+            # --- TRAIN ---
+            model.train()
+            train_person_correct = train_person_total = 0
+            train_person_loss_sum = 0.0
+            train_group_correct = train_group_total = 0
+            train_group_loss_sum = 0.0
+
+            for batch in tqdm(train_loader, desc=f"[P1] Epoch {epoch+1}"):
+                p1_batch_counter += 1
+
+                frames = batch["frames"].to(device)
+                boxes = [b.to(device) for b in batch["batch_boxes_list"]]
+                person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
+                group_labels = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
+                group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0) if conf.DATASET == "CAD" else None
+
+                person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
+                person_loss = person_criterion(person_logits, person_labels)
+
+                if conf.MODEL_ARCHITECTURE == "end_to_end":
+                    group_loss = group_criterion(group_logits, group_labels)
+                    loss = conf.PERSON_LOSS_FACTOR * person_loss + group_loss
+                else:
+                    loss = person_loss
+
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+
+                person_preds = person_logits.argmax(dim=1)
+                train_person_correct += (person_preds == person_labels).sum().item()
+                train_person_total += person_labels.size(0)
+                train_person_loss_sum += person_loss.item()
+
+                if conf.MODEL_ARCHITECTURE == "end_to_end":
+                    group_preds = group_logits.argmax(dim=1)
+                    train_group_correct += (group_preds == group_labels).sum().item()
+                    train_group_total += group_labels.size(0)
+                    train_group_loss_sum += group_loss.item()
+
+            train_person_acc = train_person_correct / train_person_total
+            train_person_loss = train_person_loss_sum / len(train_loader)
+            if conf.MODEL_ARCHITECTURE == "end_to_end":
+                train_group_acc = train_group_correct / train_group_total
+                train_group_loss = train_group_loss_sum / len(train_loader)
+
+            # --- VALIDATION ---
+            val_results = run_eval(val_loader, "val", f"epoch_{epoch+1:03d}")
+
+            epoch_entry = {
+                "phase": 1,
+                "epoch": epoch + 1,
+                "train_person_loss": train_person_loss,
+                "train_person_acc": train_person_acc,
+                **val_results,
+            }
+            if conf.MODEL_ARCHITECTURE == "end_to_end":
+                epoch_entry.update({
+                    "train_group_loss": train_group_loss,
+                    "train_group_acc": train_group_acc,
+                })
+            train_log.append(epoch_entry)
+
+            with open(epoch_log_path, "w") as f:
+                json.dump(train_log, f, indent=4)
+
+            print(f"\n[P1] Epoch {epoch+1}/{conf.NUM_EPOCHS}")
+            print(f"  Person  Train: loss={train_person_loss:.4f}  acc={train_person_acc:.4f}")
+            print(f"  Person  Val:   loss={val_results['val_person_loss']:.4f}  acc={val_results['val_person_acc']:.4f}")
+            if conf.MODEL_ARCHITECTURE == "end_to_end":
+                print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
+                print(f"  Group   Val:   loss={val_results['val_group_loss']:.4f}  acc={val_results['val_group_acc']:.4f}")
+            print("--------------------------------------------------------------")
+
+            if val_results["val_person_acc"] > p1_best_acc:
+                p1_best_acc = val_results["val_person_acc"]
+                p1_epochs_no_improve = 0
+                best_epoch = epoch + 1
+                torch.save({
+                    "model": model.state_dict(),
+                    "optimizer": optimizer.state_dict(),
+                    "epoch": epoch,
+                    "batch_counter": p1_batch_counter,
+                    "best_acc": p1_best_acc,
+                    "experiment_config": experiment_config,
+                }, os.path.join(phase1_weights_dir, "best_model.pth"))
+                print(f"  [P1] Best model saved at epoch {best_epoch} (val_acc={p1_best_acc:.4f})")
+            else:
+                p1_epochs_no_improve += 1
+
+            if p1_epochs_no_improve >= patience:
+                print(f"  [P1] Early stopping triggered at epoch {epoch+1}. Best epoch = {best_epoch}")
+                break
+
+        with open(os.path.join(logs_dir, "phase1_result.json"), "w") as f:
+            json.dump({"best_epoch": best_epoch, "best_val_acc": p1_best_acc}, f, indent=4)
+
+        print(f"\n{'='*60}")
+        print(f"  PHASE 1 COMPLETE — best epoch: {best_epoch}  val_acc: {p1_best_acc:.4f}")
+        print(f"{'='*60}\n")
+
+    # ────────────────────────────────────────────────────────
+    # PHASE 2: Retrain on train+val for best_epoch epochs
+    # ────────────────────────────────────────────────────────
+
+    print("\n" + "="*60)
+    print(f"  PHASE 2: Final training for {best_epoch} epochs on train+val")
+    print("="*60 + "\n")
+
+    if resume_epoch == 0:
+        model = build_model()
+        trainable_params = [p for p in model.parameters() if p.requires_grad]
+        optimizer = torch.optim.Adam(trainable_params, lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
+        p2_best_acc = 0.0
+        p2_batch_counter = 0
+    else:
+        p2_best_acc = best_acc
+        p2_batch_counter = batch_counter
+
+    for epoch in range(resume_epoch, best_epoch):
+
+        # --- TRAIN on combined loader ---
         model.train()
         train_person_correct = train_person_total = 0
         train_person_loss_sum = 0.0
         train_group_correct = train_group_total = 0
         train_group_loss_sum = 0.0
 
-        for batch in tqdm(train_loader, desc=f"Epoch {epoch+1}"):
-            batch_counter += 1
+        for batch in tqdm(combined_loader, desc=f"[P2] Epoch {epoch+1}"):
+            p2_batch_counter += 1
 
-            frames        = batch["frames"].to(device)
-            boxes         = [b.to(device) for b in batch["batch_boxes_list"]]
+            frames = batch["frames"].to(device)
+            boxes = [b.to(device) for b in batch["batch_boxes_list"]]
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
-            group_labels  = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
-            group_ids     = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0) if conf.DATASET == "CAD" else None
+            group_labels = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
+            group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0) if conf.DATASET == "CAD" else None
 
             person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
             person_loss = person_criterion(person_logits, person_labels)
@@ -415,96 +565,81 @@ if conf.RUN_MODE == "train":
             optimizer.step()
 
             person_preds = person_logits.argmax(dim=1)
-            train_person_correct  += (person_preds == person_labels).sum().item()
-            train_person_total    += person_labels.size(0)
+            train_person_correct += (person_preds == person_labels).sum().item()
+            train_person_total += person_labels.size(0)
             train_person_loss_sum += person_loss.item()
 
             if conf.MODEL_ARCHITECTURE == "end_to_end":
                 group_preds = group_logits.argmax(dim=1)
-                train_group_correct  += (group_preds == group_labels).sum().item()
-                train_group_total    += group_labels.size(0)
+                train_group_correct += (group_preds == group_labels).sum().item()
+                train_group_total += group_labels.size(0)
                 train_group_loss_sum += group_loss.item()
 
-        train_person_acc  = train_person_correct / train_person_total
-        train_person_loss = train_person_loss_sum / len(train_loader)
+        train_person_acc = train_person_correct / train_person_total
+        train_person_loss = train_person_loss_sum / len(combined_loader)
         if conf.MODEL_ARCHITECTURE == "end_to_end":
-            train_group_acc  = train_group_correct / train_group_total
-            train_group_loss = train_group_loss_sum / len(train_loader)
-
-        # --- VALIDATION ---
-        val_results = run_eval(val_loader, "val", f"epoch_{epoch+1:03d}")
+            train_group_acc = train_group_correct / train_group_total
+            train_group_loss = train_group_loss_sum / len(combined_loader)
 
         epoch_entry = {
-            "epoch":            epoch + 1,
+            "phase": 2,
+            "epoch": epoch + 1,
             "train_person_loss": train_person_loss,
-            "train_person_acc":  train_person_acc,
-            **val_results,
+            "train_person_acc": train_person_acc,
         }
         if conf.MODEL_ARCHITECTURE == "end_to_end":
             epoch_entry.update({
                 "train_group_loss": train_group_loss,
-                "train_group_acc":  train_group_acc,
+                "train_group_acc": train_group_acc,
             })
         train_log.append(epoch_entry)
 
         with open(epoch_log_path, "w") as f:
             json.dump(train_log, f, indent=4)
 
-        has_improved = val_results["val_person_acc"] > best_acc
+        if train_person_acc > p2_best_acc:
+            p2_best_acc = train_person_acc
 
-        if has_improved:
-            best_acc = val_results["val_person_acc"]
-            epochs_no_improve = 0
+        if ENABLE_CHECKPOINTS:
             torch.save({
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "epoch": epoch,
-                "batch_counter": batch_counter,
-                "best_acc": best_acc,
+                "batch_counter": p2_batch_counter,
+                "best_acc": p2_best_acc,
                 "experiment_config": experiment_config,
-                "epochs_no_improve": epochs_no_improve,
-            }, os.path.join(weights_dir, "best_model.pth"))
-            print(f"  Best model saved (val_acc={best_acc:.4f})")
-        else:
-            epochs_no_improve += 1
+            }, os.path.join(phase2_weights_dir, f"epoch_{epoch+1:03d}.pth"))
 
-        if SAVE_MODEL_EPOCH:
-            torch.save({
-                "model":             model.state_dict(),
-                "optimizer":         optimizer.state_dict(),
-                "epoch":             epoch,
-                "batch_counter":     batch_counter,
-                "best_acc":          best_acc,
-                "experiment_config": experiment_config,
-                "epochs_no_improve": epochs_no_improve,
-            }, os.path.join(weights_dir, f"epoch_{epoch+1:03d}.pth"))
-
-        print(f"\nEpoch {epoch+1}/{conf.NUM_EPOCHS}")
+        print(f"\n[P2] Epoch {epoch+1}/{best_epoch}")
         print(f"  Person  Train: loss={train_person_loss:.4f}  acc={train_person_acc:.4f}")
-        print(f"  Person  Val:   loss={val_results['val_person_loss']:.4f}  acc={val_results['val_person_acc']:.4f}")
         if conf.MODEL_ARCHITECTURE == "end_to_end":
             print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
-            print(f"  Group   Val:   loss={val_results['val_group_loss']:.4f}  acc={val_results['val_group_acc']:.4f}")
         print("--------------------------------------------------------------")
 
-        if epochs_no_improve >= patience:
-            print(f"  Early stopping at epoch {epoch + 1}")
-            break
+    # Save final Phase 2 model
+    torch.save({
+        "model": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "epoch": best_epoch - 1,
+        "batch_counter": p2_batch_counter,
+        "best_acc": p2_best_acc,
+        "experiment_config": experiment_config,
+    }, os.path.join(phase2_weights_dir, "final_model.pth"))
 
     print(f"\n{'='*60}")
     print(f"  TRAINING COMPLETE")
-    print(f"  Best val accuracy: {best_acc:.4f}")
+    print(f"  Phase 1 best epoch: {best_epoch}")
+    print(f"  Phase 2 final train accuracy: {p2_best_acc:.4f}")
     print(f"{'='*60}\n")
-
 
 # ============================================================
 #                  6b. TEST LOOP  (run_mode == "test")
 # ============================================================
 
 elif conf.RUN_MODE == "test":
-    # Load the best model checkpoint
-    ckpt_path = os.path.join(weights_dir, "best_model.pth")
-    assert os.path.isfile(ckpt_path), f"No best_model.pth found at {ckpt_path}"
+    ckpt_path = os.path.join(weights_dir, "phase2", "best_model.pth")
+    if not os.path.isfile(ckpt_path):
+        raise FileNotFoundError(f"Test checkpoint not found: {ckpt_path}")
     ckpt = torch.load(ckpt_path, map_location=device)
     model.load_state_dict(ckpt["model"])
     saved_acc = ckpt.get('best_acc')
