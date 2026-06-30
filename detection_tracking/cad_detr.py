@@ -15,27 +15,19 @@ from social_cad_datahelper import SocialCADDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-# DETR has no NMS — the transformer decoder produces non-duplicate predictions
-# by design. The only knobs at inference time are:
-#   CONF_THRESH    : minimum softmax score to keep a box
-#   MIN_WIDTH_PX   : same spatial filter as the other scripts
-# DETR uses the same COCO label space as Faster R-CNN (person = 1).
-CONF_THRESH     = 0.40
-MIN_WIDTH_PX    = 26
-PERSON_CLASS_ID = 1      # COCO: 0=N/A, 1=person
-IOU_EVAL_THRESH = 0.26
+CONF_THRESH      = 0.40
+MIN_WIDTH_PX     = 26
+MAX_DETS_PER_IMAGE = 9
+PERSON_CLASS_ID  = 1      # COCO: 0=N/A, 1=person
+IOU_EVAL_THRESH  = 0.5
 
-# Pretrained checkpoint — downloads automatically on first run (~160 MB)
-# Options: "facebook/detr-resnet-50"  or  "facebook/detr-resnet-101"
 CHECKPOINT = "facebook/detr-resnet-50"
-
 OUTPUT_FILENAME = "CAD_detr_detection_results.csv"
-
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 # ──────────────────────────────────────────────
-# Helpers  (identical to the other inference scripts)
+# Helpers
 # ──────────────────────────────────────────────
 
 def frame_id_from_path(img_path: str) -> int:
@@ -132,8 +124,6 @@ def main():
         reload=False,
     )
 
-    # Processor handles resizing/padding/pixel normalisation expected by DETR.
-    # Model weights download automatically on first run.
     processor = DetrImageProcessor.from_pretrained(CHECKPOINT)
     model = DetrForObjectDetection.from_pretrained(CHECKPOINT)
     model.to(DEVICE)
@@ -157,8 +147,6 @@ def main():
             with torch.no_grad():
                 outputs = model(**inputs)
 
-            # post_process_object_detection rescales boxes back to pixel coords
-            # and applies the confidence threshold in one call.
             target_sizes = torch.tensor([[img_h, img_w]], device=DEVICE)
             results = processor.post_process_object_detection(
                 outputs,
@@ -166,6 +154,8 @@ def main():
                 target_sizes=target_sizes,
             )[0]
 
+            # Filter to person class and apply MIN_WIDTH_PX
+            frame_dets = []
             for score, label, box in zip(
                 results["scores"], results["labels"], results["boxes"]
             ):
@@ -174,6 +164,13 @@ def main():
                 x1, y1, x2, y2 = box.tolist()
                 if (x2 - x1) < MIN_WIDTH_PX:
                     continue
+                frame_dets.append((float(score), x1, y1, x2, y2))
+
+            # Apply MAX_DETS_PER_IMAGE — keep top-N by confidence
+            frame_dets.sort(key=lambda d: -d[0])
+            frame_dets = frame_dets[:MAX_DETS_PER_IMAGE]
+
+            for score, x1, y1, x2, y2 in frame_dets:
                 records.append({
                     "sequence":         seq_id,
                     "frame":            frame_id,
@@ -181,7 +178,7 @@ def main():
                     "y1":               (y1 / img_h) * 100,
                     "x2":               (x2 / img_w) * 100,
                     "y2":               (y2 / img_h) * 100,
-                    "confidence_score": float(score),
+                    "confidence_score": score,
                     "img_width":        img_w,
                     "img_height":       img_h,
                 })

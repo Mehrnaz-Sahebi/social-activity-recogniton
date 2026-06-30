@@ -114,6 +114,22 @@ class VolleyballDataHelper:
             i += 5
 
         return rows
+    def get_frames_paths_for_seq(self, seq_id):
+        frames_paths = []
+        frame_ids = []
+        seq_dir = os.path.join(self.sequences_dir, f"{seq_id}")
+
+        for file in os.listdir(seq_dir):
+            frame_ids.append(file)
+
+        for frame_id in frame_ids:
+            frames_paths.append(os.path.join(seq_dir, frame_id, frame_id + ".jpg"))
+
+        frames_paths.sort(
+            key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
+        )
+        print(f"Frame paths for seq {seq_id}: {len(frames_paths)} were found.")
+        return frames_paths
 
     def get_frames_paths_for_clip(self, sequence_id, frame_id):
         frame_dir = os.path.join(self.sequences_dir, str(sequence_id), str(frame_id))
