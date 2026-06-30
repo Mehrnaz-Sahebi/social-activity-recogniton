@@ -36,7 +36,7 @@ DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 LOWER_PINK = np.array([145, 25, 80], dtype=np.uint8)
 UPPER_PINK = np.array([180, 255, 255], dtype=np.uint8)
 
-MORPH_KERNEL_SIZE = 15
+MORPH_KERNEL_SIZE = 31
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
