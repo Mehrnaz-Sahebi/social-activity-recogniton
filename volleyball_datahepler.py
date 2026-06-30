@@ -125,9 +125,6 @@ class VolleyballDataHelper:
         for frame_id in frame_ids:
             frames_paths.append(os.path.join(seq_dir, frame_id, frame_id + ".jpg"))
 
-        frames_paths.sort(
-            key=lambda p: int(os.path.basename(p).replace(seq_dir, "").replace("frame", "").replace(".jpg", ""))
-        )
         print(f"Frame paths for seq {seq_id}: {len(frames_paths)} were found.")
         return frames_paths
 
