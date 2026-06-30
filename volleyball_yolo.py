@@ -290,7 +290,7 @@ def main():
             print(f"[seq {seq_id:02d}] No frames, skipping.")
             continue
         print(f"[seq {seq_id:02d}] {len(frame_paths)} frames …")
-
+        saved_debug = False
         for img_path in frame_paths:
             frame_id = frame_id_from_path(img_path)
             img = Image.open(img_path)
@@ -338,8 +338,8 @@ def main():
                         "img_width": img_w,
                         "img_height": img_h,
                     })
-            if SAVE_DEBUG_IMAGES:
-                debug_name = os.path.basename(img_path)
+            if SAVE_DEBUG_IMAGES and not saved_debug:
+                debug_name = f"seq_{seq_id}_{os.path.basename(img_path)}"
 
                 save_debug_image(
                     img_np,
@@ -352,6 +352,8 @@ def main():
                     os.path.join(DEBUG_DIR, f"mask_{debug_name}.png"),
                     court_mask
                 )
+                saved_debug = True
+
             per_image_times.append(time.perf_counter() - t0)
 
     if not records:
