@@ -19,8 +19,8 @@ from volleyball_datahepler import VolleyballDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH     = 0.3
-NMS_IOU         = 0.7
+CONF_THRESH     = 0.25
+NMS_IOU         = 0.6
 MIN_WIDTH_PX    = 5
 PERSON_CLASS_ID = 0
 IOU_EVAL_THRESH = 0.26
@@ -33,9 +33,9 @@ OUTPUT_FILENAME = "volleyball_yolo_detection_results.csv"
 OUTPUT_JSON = "volleyball_yolo_detection_results.json"
 DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 
-LOWER_PINK = np.array([0, 75, 205], dtype=np.uint8)
+LOWER_PINK = np.array([0, 70, 200], dtype=np.uint8)
 UPPER_PINK = np.array([6, 195, 255], dtype=np.uint8)
-MORPH_KERNEL_SIZE = 81
+MORPH_KERNEL_SIZE = 91
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
