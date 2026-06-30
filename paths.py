@@ -20,7 +20,7 @@ elif PLATFORM == "kaggle":
     CAD_SEQUENCES_DIR = ""
     VOLLEYBALL_ANNOTATIONS_DIR = "/kaggle/working/HAR/volleyball_annotations"
     VOLLEYBALL_SEQUENCES_DIR = "/kaggle/input/datasets/sherif31/group-activity-recognition-volleyball/videos"
-    YOLO8_PATH = "/kaggle/working/HAR/social-activity-recogniton/models/pretrained/yolov8n.pt"
+    YOLO8_PATH = "/kaggle/working/HAR/social-activity-recogniton/models/pretrained/yolov8m.pt"
     DETECTION_RESULTS_DIR = "/kaggle/working/HAR/detection_results"
     RUNS_DIR = "/kaggle/working/HAR/runs"
 
