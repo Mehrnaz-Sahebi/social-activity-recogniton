@@ -35,7 +35,7 @@ DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 
 LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
 UPPER_PINK = np.array([6, 190, 255], dtype=np.uint8)
-MORPH_KERNEL_SIZE = 15
+MORPH_KERNEL_SIZE = 31
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
@@ -272,7 +272,7 @@ def main():
     datahelper = VolleyballDataHelper(
         sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
         annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
-        reload=True,
+        reload=False,
     )
     model = YOLO(paths.YOLO8_PATH)
 
