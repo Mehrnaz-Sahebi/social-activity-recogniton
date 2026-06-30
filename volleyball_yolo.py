@@ -20,7 +20,7 @@ from volleyball_datahepler import VolleyballDataHelper
 # Configuration
 # ──────────────────────────────────────────────
 CONF_THRESH     = 0.3
-NMS_IOU         = 0.45
+NMS_IOU         = 0.7
 MIN_WIDTH_PX    = 10
 PERSON_CLASS_ID = 0
 IOU_EVAL_THRESH = 0.26
@@ -35,7 +35,7 @@ DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 
 LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
 UPPER_PINK = np.array([6, 190, 255], dtype=np.uint8)
-MORPH_KERNEL_SIZE = 31
+MORPH_KERNEL_SIZE = 41
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
