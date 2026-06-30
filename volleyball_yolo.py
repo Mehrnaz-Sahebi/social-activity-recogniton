@@ -32,9 +32,13 @@ SAVE_DEBUG_IMAGES = True
 OUTPUT_FILENAME = "volleyball_yolo_detection_results.csv"
 OUTPUT_JSON = "volleyball_yolo_detection_results.json"
 DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
+lower1 = np.array([0, 80, 210], np.uint8)
+upper1 = np.array([6, 140, 255], np.uint8)
 
-LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
-UPPER_PINK = np.array([6, 140, 255], dtype=np.uint8)
+lower2 = np.array([170, 80, 180], np.uint8)
+upper2 = np.array([179, 170, 255], np.uint8)
+# LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
+# UPPER_PINK = np.array([6, 140, 255], dtype=np.uint8)
 MORPH_KERNEL_SIZE = 15
 # ──────────────────────────────────────────────
 # Helpers
@@ -54,11 +58,10 @@ def get_court_hull(image):
 
     hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
 
-    mask = cv2.inRange(
-        hsv,
-        LOWER_PINK,
-        UPPER_PINK
-    )
+    mask1 = cv2.inRange(hsv, lower1, upper1)
+    mask2 = cv2.inRange(hsv, lower2, upper2)
+
+    mask = cv2.bitwise_or(mask1, mask2)
 
     kernel = np.ones(
         (MORPH_KERNEL_SIZE, MORPH_KERNEL_SIZE),
@@ -283,7 +286,7 @@ def main():
     records = []
     per_image_times = []
 
-    for seq_id in range(1, conf.VOLLEYBALL_NUM_SEQUENCES + 1):
+    for seq_id in range(0, conf.VOLLEYBALL_NUM_SEQUENCES):
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
         if not frame_paths:
             print(f"[seq {seq_id:02d}] No frames, skipping.")
