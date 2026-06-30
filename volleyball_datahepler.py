@@ -70,7 +70,7 @@ class VolleyballDataHelper:
             })
 
             self.summarize_annotations(all_annotations_df, "before")
-            # all_annotations_df = self.preprocess_annotations(all_annotations_df)
+            all_annotations_df = self.preprocess_annotations(all_annotations_df)
             # self.summarize_annotations(all_annotations_df, "after")
 
             all_annotations_df = all_annotations_df.sort_values(["sequence", "frame"]).reset_index(drop=True)

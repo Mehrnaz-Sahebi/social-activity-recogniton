@@ -19,9 +19,9 @@ from volleyball_datahepler import VolleyballDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH     = 0.40
+CONF_THRESH     = 0.3
 NMS_IOU         = 0.45
-MIN_WIDTH_PX    = 26
+MIN_WIDTH_PX    = 10
 PERSON_CLASS_ID = 0
 IOU_EVAL_THRESH = 0.26
 MAX_DET = 12
@@ -32,13 +32,9 @@ SAVE_DEBUG_IMAGES = True
 OUTPUT_FILENAME = "volleyball_yolo_detection_results.csv"
 OUTPUT_JSON = "volleyball_yolo_detection_results.json"
 DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
-lower1 = np.array([0, 80, 210], np.uint8)
-upper1 = np.array([6, 140, 255], np.uint8)
 
-lower2 = np.array([170, 80, 180], np.uint8)
-upper2 = np.array([179, 170, 255], np.uint8)
-# LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
-# UPPER_PINK = np.array([6, 140, 255], dtype=np.uint8)
+LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
+UPPER_PINK = np.array([6, 190, 255], dtype=np.uint8)
 MORPH_KERNEL_SIZE = 15
 # ──────────────────────────────────────────────
 # Helpers
@@ -58,10 +54,7 @@ def get_court_hull(image):
 
     hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
 
-    mask1 = cv2.inRange(hsv, lower1, upper1)
-    mask2 = cv2.inRange(hsv, lower2, upper2)
-
-    mask = cv2.bitwise_or(mask1, mask2)
+    mask = cv2.inRange(hsv, LOWER_PINK, UPPER_PINK)
 
     kernel = np.ones(
         (MORPH_KERNEL_SIZE, MORPH_KERNEL_SIZE),
@@ -279,7 +272,7 @@ def main():
     datahelper = VolleyballDataHelper(
         sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
         annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
     model = YOLO(paths.YOLO8_PATH)
 
