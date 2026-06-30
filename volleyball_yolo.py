@@ -71,7 +71,7 @@ def get_court_hull(image):
 
     margin_kernel = cv2.getStructuringElement(
         cv2.MORPH_ELLIPSE,
-        (10, 10)
+        (7, 7)
     )
 
     mask = cv2.dilate(mask, margin_kernel, iterations=1)
