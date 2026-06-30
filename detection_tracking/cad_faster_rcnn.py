@@ -2,6 +2,8 @@
 
 import os
 import re
+import json
+import time
 
 import pandas as pd
 import torch
@@ -17,17 +19,18 @@ import conf
 import paths
 from social_cad_datahelper import SocialCADDataHelper
 
-# ──────────────────────────────────────────────
+#──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH          = 0.65   # discard detections below this score
-NMS_IOU              = 0.45   # IoU threshold inside the RPN/box NMS
-MAX_DETS_PER_IMAGE   = 9      # cap on returned boxes per image
-MIN_WIDTH_PX         = 26     # discard boxes narrower than this (pixels)
-PERSON_CLASS_ID      = 1      # COCO label: 0=background, 1=person
+CONF_THRESH          = 0.65
+NMS_IOU              = 0.45
+MAX_DETS_PER_IMAGE   = 9
+MIN_WIDTH_PX         = 26
+PERSON_CLASS_ID      = 1
 IOU_EVAL_THRESH      = 0.26
 
 OUTPUT_FILENAME = "CAD_faster_rcnn_detection_results.csv"
+OUTPUT_JSON     = "CAD_faster_rcnn_detection_results.json"
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -84,8 +87,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                     total_fp += 1
                 all_scores.append(float(det.confidence_score))
                 all_tp_flags.append(int(is_tp))
-
-            total_fn += len(gt_boxes) - len(matched_gt)
+                total_fn += len(gt_boxes) - len(matched_gt)
 
     order = sorted(range(len(all_scores)), key=lambda i: -all_scores[i])
     total_gt = total_tp + total_fn
@@ -130,28 +132,24 @@ def main():
         reload=False,
     )
 
-    # Weights download automatically on first run (~170 MB)
     weights = FasterRCNN_ResNet50_FPN_V2_Weights.COCO_V1
-
-    # Construct with weights only — hyperparams are patched below
     model = fasterrcnn_resnet50_fpn_v2(weights=weights)
 
-    # Patch hyperparams directly so editing the constants at the top always takes effect
     model.roi_heads.score_thresh       = CONF_THRESH
     model.roi_heads.nms_thresh         = NMS_IOU
     model.roi_heads.detections_per_img = MAX_DETS_PER_IMAGE
     print("ROI score thresh:", model.roi_heads.score_thresh)
     print("ROI NMS:", model.roi_heads.nms_thresh)
     print("ROI max dets:", model.roi_heads.detections_per_img)
-
     print("RPN NMS:", model.rpn.nms_thresh)
+
     model.to(DEVICE)
     model.eval()
 
-    # torchvision preprocessing transform recommended for this weight set
     transform = weights.transforms()
 
     records = []
+    per_image_times = []
 
     for seq_id in range(1, conf.CAD_NUM_SEQUENCES + 1):
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
@@ -165,13 +163,18 @@ def main():
             img_pil = Image.open(img_path).convert("RGB")
             img_w, img_h = img_pil.size
 
+            # Time from preprocessing through inference (mirrors YOLO timing scope)
+            t0 = time.perf_counter()
             img_tensor = transform(img_pil).to(DEVICE)
             with torch.no_grad():
                 outputs = model([img_tensor])[0]
+            if DEVICE == "cuda":
+                torch.cuda.synchronize()
+            per_image_times.append(time.perf_counter() - t0)
 
-            boxes  = outputs["boxes"].cpu()    # (N, 4) xyxy pixels
-            scores = outputs["scores"].cpu()   # (N,)
-            labels = outputs["labels"].cpu()   # (N,)
+            boxes  = outputs["boxes"].cpu()
+            scores = outputs["scores"].cpu()
+            labels = outputs["labels"].cpu()
 
             for box, score, label in zip(boxes, scores, labels):
                 if int(label) != PERSON_CLASS_ID:
@@ -203,7 +206,53 @@ def main():
     df.to_csv(out_path, index=False)
     print(f"\n{len(df)} detections → {out_path}")
 
-    evaluate(df, datahelper)
+    metrics = evaluate(df, datahelper)
+
+    # Time stats
+    total_time = sum(per_image_times)
+    mean_time= total_time / len(per_image_times)
+    min_time   = min(per_image_times)
+    max_time   = max(per_image_times)
+    fps        = 1.0 / mean_time if mean_time > 0 else float("inf")
+
+    print(f"\n── Inference Time ────────────────────────────")
+    print(f"  Total : {total_time:.4f} s")
+    print(f"  Mean  : {mean_time:.4f} s/image")
+    print(f"  Min   : {min_time:.4f} s/image")
+    print(f"  Max   : {max_time:.4f} s/image")
+    print(f"  FPS   : {fps:.2f} images/s")
+
+    # Export JSON
+    result_json = {
+        "configuration": {
+            "model": "FasterRCNN-ResNet50-FPN-v2",
+            "weights": "COCO_V1",
+            "conf_thresh": CONF_THRESH,
+            "nms_iou": NMS_IOU,
+            "max_det": MAX_DETS_PER_IMAGE,
+            "min_width_px": MIN_WIDTH_PX,
+            "person_class_id": PERSON_CLASS_ID,
+            "iou_eval_thresh": IOU_EVAL_THRESH,
+        },
+        "device": {
+            "cuda_available": torch.cuda.is_available(),
+            "device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU",
+        },
+        "metrics": metrics,
+        "inference_time": {
+            "total_seconds": total_time,
+            "mean_seconds_per_image": mean_time,
+            "min_seconds_per_image": min_time,
+            "max_seconds_per_image": max_time,
+            "fps": fps,
+            "num_images": len(per_image_times),
+        },
+    }
+
+    json_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
+    with open(json_path, "w") as f:
+        json.dump(result_json, f, indent=2)
+    print(f"\nResults exported → {json_path}")
 
 
 if __name__ == "__main__":

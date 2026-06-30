@@ -1,7 +1,9 @@
 # run_detr_inference.py
 
+import json
 import os
 import re
+import time
 
 import pandas as pd
 import torch
@@ -15,15 +17,16 @@ from social_cad_datahelper import SocialCADDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH      = 0.40
-MIN_WIDTH_PX     = 26
+CONF_THRESH        = 0.40
+MIN_WIDTH_PX       = 26
 MAX_DETS_PER_IMAGE = 9
-PERSON_CLASS_ID  = 1      # COCO: 0=N/A, 1=person
-IOU_EVAL_THRESH  = 0.5
+PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
+IOU_EVAL_THRESH    = 0.5
 
-CHECKPOINT = "facebook/detr-resnet-50"
+CHECKPOINT      = "facebook/detr-resnet-50"
 OUTPUT_FILENAME = "CAD_detr_detection_results.csv"
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+OUTPUT_JSON     = "CAD_detr_detection_results.json"
+DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 # ──────────────────────────────────────────────
@@ -129,7 +132,15 @@ def main():
     model.to(DEVICE)
     model.eval()
 
+    print(f"Device       : {DEVICE}")
+    print(f"Checkpoint   : {CHECKPOINT}")
+    print(f"CONF_THRESH  : {CONF_THRESH}")
+    print(f"IOU_EVAL     : {IOU_EVAL_THRESH}")
+    print(f"MAX_DETS     : {MAX_DETS_PER_IMAGE}")
+    print(f"MIN_WIDTH_PX : {MIN_WIDTH_PX}")
+
     records = []
+    per_image_times = []
 
     for seq_id in range(1, conf.CAD_NUM_SEQUENCES + 1):
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
@@ -143,9 +154,15 @@ def main():
             img_pil = Image.open(img_path).convert("RGB")
             img_w, img_h = img_pil.size
 
+            # ── Timed region: preprocessing + inference ──
+            t0 = time.perf_counter()
             inputs = processor(images=img_pil, return_tensors="pt").to(DEVICE)
             with torch.no_grad():
                 outputs = model(**inputs)
+            if DEVICE == "cuda":
+                torch.cuda.synchronize()
+            per_image_times.append(time.perf_counter() - t0)
+            # ─────────────────────────────────────────────
 
             target_sizes = torch.tensor([[img_h, img_w]], device=DEVICE)
             results = processor.post_process_object_detection(
@@ -154,7 +171,6 @@ def main():
                 target_sizes=target_sizes,
             )[0]
 
-            # Filter to person class and apply MIN_WIDTH_PX
             frame_dets = []
             for score, label, box in zip(
                 results["scores"], results["labels"], results["boxes"]
@@ -166,7 +182,6 @@ def main():
                     continue
                 frame_dets.append((float(score), x1, y1, x2, y2))
 
-            # Apply MAX_DETS_PER_IMAGE — keep top-N by confidence
             frame_dets.sort(key=lambda d: -d[0])
             frame_dets = frame_dets[:MAX_DETS_PER_IMAGE]
 
@@ -195,7 +210,48 @@ def main():
     df.to_csv(out_path, index=False)
     print(f"\n{len(df)} detections → {out_path}")
 
-    evaluate(df, datahelper)
+    metrics = evaluate(df, datahelper)
+
+    # ── Timing stats ──
+    total_time = sum(per_image_times)
+    mean_time  = total_time / len(per_image_times)
+    min_time   = min(per_image_times)
+    max_time   = max(per_image_times)
+    fps        = 1.0 / mean_time if mean_time > 0 else float("inf")
+
+    print(f"\n── Inference Timing ─────────────────────────")
+    print(f"  Images     : {len(per_image_times)}")
+    print(f"  Total      : {total_time:.3f} s")
+    print(f"  Mean/image : {mean_time * 1000:.2f} ms")
+    print(f"  Min/image  : {min_time  * 1000:.2f} ms")
+    print(f"  Max/image  : {max_time  * 1000:.2f} ms")
+    print(f"  FPS        : {fps:.2f}")
+
+    # ── JSON export ──
+    json_out = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
+    report = {
+        "configuration": {
+            "checkpoint":         CHECKPOINT,
+            "conf_thresh":        CONF_THRESH,
+            "min_width_px":       MIN_WIDTH_PX,
+            "max_dets_per_image": MAX_DETS_PER_IMAGE,
+            "person_class_id":    PERSON_CLASS_ID,
+            "iou_eval_thresh":    IOU_EVAL_THRESH,
+        },
+        "device": DEVICE,
+        "metrics": metrics,
+        "inference_time": {
+            "total_seconds":           round(total_time, 6),
+            "mean_seconds_per_image":  round(mean_time,  6),
+            "min_seconds_per_image":   round(min_time,   6),
+            "max_seconds_per_image":   round(max_time,   6),
+            "fps":                     round(fps, 4),
+            "num_images":              len(per_image_times),
+        },
+    }
+    with open(json_out, "w") as f:
+        json.dump(report, f, indent=2)
+    print(f"  Report     → {json_out}")
 
 
 if __name__ == "__main__":

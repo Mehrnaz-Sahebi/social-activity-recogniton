@@ -128,6 +128,16 @@ def main():
     )
     model = YOLO(paths.YOLO8_PATH)
 
+    device_str = "cuda" if torch.cuda.is_available() else "cpu"
+
+    print(f"Device       : {device_str}")
+    print(f"Model        : {paths.YOLO8_PATH}")
+    print(f"CONF_THRESH  : {CONF_THRESH}")
+    print(f"NMS_IOU      : {NMS_IOU}")
+    print(f"IOU_EVAL     : {IOU_EVAL_THRESH}")
+    print(f"MAX_DET      : {MAX_DET}")
+    print(f"MIN_WIDTH_PX : {MIN_WIDTH_PX}")
+
     records = []
     per_image_times = []
 
@@ -144,7 +154,13 @@ def main():
             img_w, img_h = img.size
 
             t0 = time.perf_counter()
-            for result in model.predict(source=img_path, conf=CONF_THRESH, iou=NMS_IOU, max_det=MAX_DET, verbose=False):
+            for result in model.predict(
+                source=img_path,
+                conf=CONF_THRESH,
+                iou=NMS_IOU,
+                max_det=MAX_DET,
+                verbose=False,
+            ):
                 for box in result.boxes:
                     if int(box.cls.item()) != PERSON_CLASS_ID:
                         continue
@@ -178,49 +194,50 @@ def main():
 
     metrics = evaluate(df, datahelper)
 
-    # Time stats
+    # ── Timing stats ──
     total_time = sum(per_image_times)
-    mean_time = total_time / len(per_image_times)
-    min_time = min(per_image_times)
-    max_time = max(per_image_times)
+    mean_time  = total_time / len(per_image_times)
+    min_time   = min(per_image_times)
+    max_time   = max(per_image_times)
+    fps        = 1.0 / mean_time if mean_time > 0 else float("inf")
 
-    print(f"\n── Inference Time ────────────────────────────")
-    print(f"  Total : {total_time:.4f} s")
-    print(f"  Mean  : {mean_time:.4f} s/image")
-    print(f"  Min   : {min_time:.4f} s/image")
-    print(f"  Max   : {max_time:.4f} s/image")
+    print(f"\n── Inference Timing ─────────────────────────")
+    print(f"  Images     : {len(per_image_times)}")
+    print(f"  Total      : {total_time:.3f} s")
+    print(f"  Mean/image : {mean_time * 1000:.2f} ms")
+    print(f"  Min/image  : {min_time  * 1000:.2f} ms")
+    print(f"  Max/image  : {max_time  * 1000:.2f} ms")
+    print(f"  FPS        : {fps:.2f}")
 
-    # Export JSON
-    result_json = {
+    # ── JSON export ──
+    json_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
+    report = {
         "configuration": {
-            "model": "YOLOv8",
-            "model_path": paths.YOLO8_PATH,
-            "conf_thresh": CONF_THRESH,
-            "nms_iou": NMS_IOU,
-            "max_det": MAX_DET,
-            "min_width_px": MIN_WIDTH_PX,
-            "person_class_id": PERSON_CLASS_ID,
-            "iou_eval_thresh": IOU_EVAL_THRESH,
+            "model":            "YOLOv8",
+            "model_path":       paths.YOLO8_PATH,
+            "conf_thresh":      CONF_THRESH,
+            "nms_iou":          NMS_IOU,
+            "max_det":          MAX_DET,
+            "min_width_px":     MIN_WIDTH_PX,
+            "person_class_id":  PERSON_CLASS_ID,
+            "iou_eval_thresh":  IOU_EVAL_THRESH,
         },
-        "device": {
-            "cuda_available": torch.cuda.is_available(),
-            "device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU",
-        },
+        "device": device_str,
         "metrics": metrics,
         "inference_time": {
-            "total_seconds": total_time,
-            "mean_seconds_per_image": mean_time,
-            "min_seconds_per_image": min_time,
-            "max_seconds_per_image": max_time,
-            "num_images": len(per_image_times),
+            "total_seconds":          round(total_time, 6),
+            "mean_seconds_per_image": round(mean_time,  6),
+            "min_seconds_per_image":  round(min_time,   6),
+            "max_seconds_per_image":  round(max_time,   6),
+            "fps":                    round(fps, 4),
+            "num_images":             len(per_image_times),
         },
     }
-
-    json_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
     with open(json_path, "w") as f:
-        json.dump(result_json, f, indent=2)
-    print(f"\nResults exported → {json_path}")
+        json.dump(report, f, indent=2)
+    print(f"  Report     → {json_path}")
 
 
 if __name__ == "__main__":
     main()
+
