@@ -120,6 +120,8 @@ class VolleyballDataHelper:
         seq_dir = os.path.join(self.sequences_dir, f"{seq_id}")
 
         for file in os.listdir(seq_dir):
+            if file.endswith(".txt"):
+                continue
             frame_ids.append(file)
 
         for frame_id in frame_ids:
