@@ -33,9 +33,9 @@ OUTPUT_FILENAME = "volleyball_yolo_detection_results.csv"
 OUTPUT_JSON = "volleyball_yolo_detection_results.json"
 DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 
-LOWER_PINK = np.array([0, 80, 210], dtype=np.uint8)
-UPPER_PINK = np.array([6, 190, 255], dtype=np.uint8)
-MORPH_KERNEL_SIZE = 71
+LOWER_PINK = np.array([0, 75, 205], dtype=np.uint8)
+UPPER_PINK = np.array([6, 195, 255], dtype=np.uint8)
+MORPH_KERNEL_SIZE = 81
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
