@@ -19,11 +19,11 @@ from volleyball_datahepler import VolleyballDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH        = 0.40
+CONF_THRESH        = 0.15
 MIN_WIDTH_PX       = 5
 MAX_DETS_PER_IMAGE = 40
 PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
-IOU_EVAL_THRESH    = 0.5
+IOU_EVAL_THRESH    = 0.4
 
 CHECKPOINT      = "facebook/detr-resnet-50"
 

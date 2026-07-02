@@ -314,7 +314,7 @@ class SocialCADDataHelper:
         # 4) Now shift action labels:
         #    Remaining classes were 2..6 → subtract 1 → 1..5
         # -------------------------------------------------------
-        df["action"] = df["action"] - 1
+        # df["action"] = df["action"] - 1
 
         # -------------------------------------------------------
         # 5) Save original image size and rescale coordinates to [0, 100]

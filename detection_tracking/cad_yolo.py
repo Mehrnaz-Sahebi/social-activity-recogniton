@@ -23,7 +23,7 @@ CONF_THRESH     = 0.40
 NMS_IOU         = 0.45
 MIN_WIDTH_PX    = 26
 PERSON_CLASS_ID = 0
-IOU_EVAL_THRESH = 0.26
+IOU_EVAL_THRESH = 0.3
 MAX_DET = 9
 
 # INCLUDE_SPLITS = "test"
@@ -210,7 +210,7 @@ def main():
     datahelper = SocialCADDataHelper(
         sequences_dir=paths.CAD_SEQUENCES_DIR,
         annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
     model = YOLO(paths.YOLO8_PATH)
 
