@@ -4,7 +4,7 @@ if PLATFORM == "local":
     CAD_SEQUENCES_DIR = "/home/mehrnaz/my-projects/BC/HAR/data"
     VOLLEYBALL_ANNOTATIONS_DIR = ""
     VOLLEYBALL_SEQUENCES_DIR = ""
-    YOLO8_PATH = "/home/mehrnaz/my-projects/BC/HAR/HAR_CODES/models/pretrained/yolov8m.pt"
+    YOLO8_PATH = "/home/mehrnaz/my-projects/BC/HAR/HAR_CODES/models/pretrained/yolov8n.pt"
     DETECTION_RESULTS_DIR = "/home/mehrnaz/my-projects/BC/HAR/detection_results"
     RUNS_DIR = "/home/mehrnaz/my-projects/BC/HAR/runs"
 elif PLATFORM == "colab":

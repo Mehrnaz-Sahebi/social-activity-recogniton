@@ -419,5 +419,3 @@ class SocialCADDataHelper:
         )
 
         return stats
-
-datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR)
