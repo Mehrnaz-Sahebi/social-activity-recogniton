@@ -60,7 +60,6 @@ class VolleyballDataHelper:
                 with open(ann_file, "r") as f:
                     for line in f:
                         rows = self._parse_line(line, sequence_id)
-                        rows = self.preprocess_annotations(rows)
                         all_rows.extend(rows)
 
             all_annotations_df = pd.DataFrame(all_rows)
@@ -71,6 +70,7 @@ class VolleyballDataHelper:
             })
 
             self.summarize_annotations(all_annotations_df, "before")
+            all_annotations_df = self.preprocess_annotations(all_annotations_df)
             # self.summarize_annotations(all_annotations_df, "after")
 
             all_annotations_df = all_annotations_df.sort_values(["sequence", "frame"]).reset_index(drop=True)
