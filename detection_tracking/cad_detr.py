@@ -5,6 +5,7 @@ import os
 import re
 import time
 
+import numpy as np
 import pandas as pd
 import torch
 from transformers import DetrImageProcessor, DetrForObjectDetection
@@ -24,8 +25,14 @@ PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
 IOU_EVAL_THRESH    = 0.5
 
 CHECKPOINT      = "facebook/detr-resnet-50"
-OUTPUT_FILENAME = "CAD_detr_detection_results.csv"
-OUTPUT_JSON     = "CAD_detr_detection_results.json"
+
+INCLUDE_SPLITS = "test"
+# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "all"
+
+OUTPUT_FILENAME = "CAD_detr_detection_results_" + INCLUDE_SPLITS + ".csv"
+OUTPUT_JSON     = "CAD_detr_detection_results_" + INCLUDE_SPLITS + ".json"
+
 DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -141,8 +148,15 @@ def main():
 
     records = []
     per_image_times = []
+    sequences = []
+    if INCLUDE_SPLITS == "test":
+        sequences = conf.CAD_TEST_SEQUENCES
+    elif INCLUDE_SPLITS == "train":
+        sequences = conf.CAD_TRAIN_SEQUENCES
+    elif INCLUDE_SPLITS == "all":
+        sequences = np.arange(1, conf.CAD_NUM_SEQUENCES + 1).tolist()
 
-    for seq_id in range(1, conf.CAD_NUM_SEQUENCES + 1):
+    for seq_id in range(1, len(sequences) + 1):
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
         if not frame_paths:
             print(f"[seq {seq_id:02d}] No frames, skipping.")

@@ -23,11 +23,17 @@ CONF_THRESH        = 0.40
 MIN_WIDTH_PX       = 5
 MAX_DETS_PER_IMAGE = 40
 PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
-IOU_EVAL_THRESH    = 0.20
+IOU_EVAL_THRESH    = 0.5
 
 CHECKPOINT      = "facebook/detr-resnet-50"
-OUTPUT_FILENAME = "volleyball_detr_detection_results.csv"
-OUTPUT_JSON     = "volleyball_detr_detection_results.json"
+
+INCLUDE_SPLITS = "test"
+# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "all"
+
+OUTPUT_FILENAME = "volleyball_detr_detection_results_" + INCLUDE_SPLITS + ".csv"
+OUTPUT_JSON     = "volleyball_detr_detection_results_" + INCLUDE_SPLITS + ".json"
+
 DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
 
 USE_COURT_FILTER  = True
@@ -218,8 +224,15 @@ def main():
 
     records         = []
     per_image_times = []
+    sequences = []
+    if INCLUDE_SPLITS == "test":
+        sequences = conf.VOLLEYBALL_TEST_SEQUENCES
+    elif INCLUDE_SPLITS == "train":
+        sequences = conf.VOLLEYBALL_TRAIN_SEQUENCES
+    elif INCLUDE_SPLITS == "all":
+        sequences = np.arange(1, conf.VOLLEYBALL_NUM_SEQUENCES + 1).tolist()
 
-    for seq_id in range(0, conf.VOLLEYBALL_NUM_SEQUENCES):
+    for seq_id in range(0, len(sequences)):
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
         if not frame_paths:
             print(f"[seq {seq_id:02d}] No frames, skipping.")

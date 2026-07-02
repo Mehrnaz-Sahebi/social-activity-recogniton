@@ -29,8 +29,15 @@ MAX_DET = 40
 USE_COURT_FILTER = True
 SAVE_DEBUG_IMAGES = True
 
-OUTPUT_FILENAME = "volleyball_yolo_detection_results.csv"
-OUTPUT_JSON = "volleyball_yolo_detection_results.json"
+
+
+INCLUDE_SPLITS = "test"
+# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "all"
+
+OUTPUT_FILENAME = "volleyball_yolo_detection_results_" + INCLUDE_SPLITS + ".csv"
+OUTPUT_JSON = "volleyball_yolo_detection_results_" + INCLUDE_SPLITS +".json"
+
 DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 
 LOWER_PINK = np.array([0, 70, 200], dtype=np.uint8)
@@ -289,8 +296,15 @@ def main():
 
     records = []
     per_image_times = []
+    sequences = []
+    if INCLUDE_SPLITS == "test":
+        sequences = conf.VOLLEYBALL_TEST_SEQUENCES
+    elif INCLUDE_SPLITS == "train":
+        sequences = conf.VOLLEYBALL_TRAIN_SEQUENCES
+    elif INCLUDE_SPLITS == "all":
+        sequences = np.arange(1, conf.VOLLEYBALL_NUM_SEQUENCES + 1).tolist()
 
-    for seq_id in range(0, conf.VOLLEYBALL_NUM_SEQUENCES):
+    for seq_id in range(0, len(sequences)):
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
         if not frame_paths:
             print(f"[seq {seq_id:02d}] No frames, skipping.")
