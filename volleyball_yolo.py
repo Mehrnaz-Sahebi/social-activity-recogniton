@@ -31,8 +31,8 @@ SAVE_DEBUG_IMAGES = True
 
 
 
-# INCLUDE_SPLITS = "test"
-INCLUDE_SPLITS = "train"
+INCLUDE_SPLITS = "test"
+# INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
 OUTPUT_FILENAME = "volleyball_yolo_detection_results_" + INCLUDE_SPLITS + ".csv"

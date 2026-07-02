@@ -27,8 +27,8 @@ IOU_EVAL_THRESH    = 0.4
 
 CHECKPOINT      = "facebook/detr-resnet-50"
 
-# INCLUDE_SPLITS = "test"
-INCLUDE_SPLITS = "train"
+INCLUDE_SPLITS = "test"
+# INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
 OUTPUT_FILENAME = "volleyball_detr_detection_results_" + INCLUDE_SPLITS + ".csv"
