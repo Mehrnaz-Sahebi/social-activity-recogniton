@@ -25,7 +25,7 @@ from volleyball_datahepler import VolleyballDataHelper
 # Configuration
 # ──────────────────────────────────────────────
 CONF_THRESH          = 0.25
-NMS_IOU              = 0.5
+NMS_IOU              = 0.4
 MAX_DETS_PER_IMAGE   = 40
 MIN_WIDTH_PX         = 5
 PERSON_CLASS_ID      = 1          # COCO class id for person
