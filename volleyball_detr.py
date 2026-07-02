@@ -1,4 +1,4 @@
-# run_detr_inference.py  (Volleyball)
+# run_dino_inference.py  (Volleyball)
 
 import json
 import os
@@ -9,7 +9,7 @@ import pandas as pd
 import torch
 import cv2
 import numpy as np
-from transformers import DetrImageProcessor, DetrForObjectDetection
+from transformers import AutoImageProcessor, AutoModelForObjectDetection
 from PIL import Image
 
 import conf
@@ -25,9 +25,9 @@ MAX_DETS_PER_IMAGE = 40
 PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
 IOU_EVAL_THRESH    = 0.20
 
-CHECKPOINT      = "facebook/detr-resnet-50"
-OUTPUT_FILENAME = "volleyball_detr_detection_results.csv"
-OUTPUT_JSON     = "volleyball_detr_detection_results.json"
+CHECKPOINT      = "IDEA-Research/grounding-dino-tiny"  # or "IDEA-Research/grounding-dino-base"
+OUTPUT_FILENAME = "volleyball_dino_detection_results.csv"
+OUTPUT_JSON     = "volleyball_dino_detection_results.json"
 DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
 
 USE_COURT_FILTER  = True
@@ -204,8 +204,8 @@ def main():
         reload=False,
     )
 
-    processor = DetrImageProcessor.from_pretrained(CHECKPOINT)
-    model     = DetrForObjectDetection.from_pretrained(CHECKPOINT)
+    processor = AutoImageProcessor.from_pretrained(CHECKPOINT)
+    model     = AutoModelForObjectDetection.from_pretrained(CHECKPOINT)
     model.to(DEVICE)
     model.eval()
 
@@ -243,7 +243,8 @@ def main():
                 court_mask = None
 
             # ── Timed region: preprocessing + inference ──
-            inputs = processor(images=img_pil, return_tensors="pt").to(DEVICE)
+            # DINO uses text prompts for grounding
+            inputs = processor(images=img_pil, text="person", return_tensors="pt").to(DEVICE)
             with torch.no_grad():
                 outputs = model(**inputs)
             if DEVICE == "cuda":
@@ -252,9 +253,11 @@ def main():
             # ─────────────────────────────────────────────
 
             target_sizes = torch.tensor([[img_h, img_w]], device=DEVICE)
-            results = processor.post_process_object_detection(
+            results = processor.post_process_grounded_object_detection(
                 outputs,
-                threshold=CONF_THRESH,
+                input_ids=inputs.input_ids,
+                box_threshold=CONF_THRESH,
+                text_threshold=CONF_THRESH,
                 target_sizes=target_sizes,
             )[0]
 
@@ -265,7 +268,8 @@ def main():
             for score, label, box in zip(
                 results["scores"], results["labels"], results["boxes"]
             ):
-                if int(label) != PERSON_CLASS_ID:
+                # DINO returns text labels, we filter for "person"
+                if label.lower() != "person":
                     continue
                 x1, y1, x2, y2 = box.tolist()
                 if (x2 - x1) < MIN_WIDTH_PX:
@@ -347,7 +351,7 @@ def main():
             "conf_thresh":        CONF_THRESH,
             "min_width_px":       MIN_WIDTH_PX,
             "max_dets_per_image": MAX_DETS_PER_IMAGE,
-            "person_class_id":    PERSON_CLASS_ID,
+            "person_class_id":    "person (text-grounded)",
             "iou_eval_thresh":    IOU_EVAL_THRESH,
         },
         "device": DEVICE,
