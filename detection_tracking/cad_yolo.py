@@ -122,6 +122,87 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 # ──────────────────────────────────────────────
 # Main
 # ──────────────────────────────────────────────
+import cv2
+from pathlib import Path
+
+import cv2
+from pathlib import Path
+
+
+def visualize_predictions(
+        df_dets: pd.DataFrame,
+        datahelper,
+        output_dir: str,
+        max_images_per_seq: int = 10,
+        draw_gt: bool = True,
+):
+    """
+    Draw predicted boxes (and optionally GT boxes) on images and save them.
+
+    Args:
+        df_dets: Detection results DataFrame
+        datahelper: SocialCADDataHelper instance
+        output_dir: Where to save visualized images
+        max_images_per_seq: Limit visualizations per sequence to avoid clutter
+        draw_gt: Whether to draw ground truth boxes alongside predictions
+    """
+    vis_dir = Path(output_dir)
+    vis_dir.mkdir(parents=True, exist_ok=True)
+
+    gt_df = datahelper.annotations[["sequence", "frame", "x1", "y1", "x2", "y2"]].copy()
+
+    saved_count = 0
+
+    for seq_id, seq_det in df_dets.groupby("sequence"):
+        seq_gt = gt_df[gt_df["sequence"] == seq_id]
+        frame_ids = seq_det["frame"].unique()[:max_images_per_seq]
+
+        for frame_id in frame_ids:
+            # Get frame path
+            frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
+            frame_path = next((p for p in frame_paths if frame_id_from_path(p) == frame_id), None)
+            if frame_path is None:
+                continue
+
+            # Load image
+            img = cv2.imread(frame_path)
+            if img is None:
+                continue
+            h, w = img.shape[:2]
+
+            # Draw ground truth boxes (green)
+            if draw_gt:
+                gt_boxes = seq_gt[seq_gt["frame"] == frame_id]
+                for _, gt in gt_boxes.iterrows():
+                    x1 = int(gt.x1 * w / 100)
+                    y1 = int(gt.y1 * h / 100)
+                    x2 = int(gt.x2 * w / 100)
+                    y2 = int(gt.y2 * h / 100)
+                    cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
+
+            # Draw predictions (red, with confidence)
+            frame_dets = seq_det[seq_det["frame"] == frame_id]
+            for _, det in frame_dets.iterrows():
+                x1 = int(det.x1 * w / 100)
+                y1 = int(det.y1 * h / 100)
+                x2 = int(det.x2 * w / 100)
+                y2 = int(det.y2 * h / 100)
+                conf = det.confidence_score
+
+                cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
+                label = f"{conf:.2f}"
+                cv2.putText(img, label, (x1, y1 - 5),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+
+            # Save
+            out_name = f"seq{seq_id:02d}_frame{frame_id:04d}.jpg"
+            out_path = vis_dir / out_name
+            cv2.imwrite(str(out_path), img)
+            saved_count += 1
+
+    print(f"\n── Visualizations ───────────────────────────")
+    print(f"  Saved {saved_count} images → {vis_dir}")
+
 
 def main():
     os.makedirs(paths.DETECTION_RESULTS_DIR, exist_ok=True)
@@ -206,6 +287,15 @@ def main():
 
     metrics = evaluate(df, datahelper)
 
+    # Add visualization
+    vis_output = os.path.join(paths.DETECTION_RESULTS_DIR, f"visualizations_yolo_{INCLUDE_SPLITS}")
+    visualize_predictions(
+        df_dets=df,
+        datahelper=datahelper,
+        output_dir=vis_output,
+        max_images_per_seq=40,  # adjust as needed
+        draw_gt=True,  # set False to hide ground truth boxes
+    )
     # ── Timing stats ──
     total_time = sum(per_image_times)
     mean_time  = total_time / len(per_image_times)
