@@ -1,10 +1,10 @@
 # Choose Dataset
-# DATASET = "volleyball"
-DATASET = "CAD"
+DATASET = "volleyball"
+# DATASET = "CAD"
 
 # Choose running platform
-PLATFORM = "local"
-# PLATFORM = "colab"
+# PLATFORM = "local"
+PLATFORM = "colab"
 # PLATFORM = "kaggle"
 
 # Choose Running Mode
