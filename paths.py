@@ -12,7 +12,7 @@ elif PLATFORM == "colab":
     CAD_SEQUENCES_DIR = "/content/data/data"
     VOLLEYBALL_ANNOTATIONS_DIR = ""
     VOLLEYBALL_SEQUENCES_DIR = ""
-    YOLO8_PATH = "/content/drive/MyDrive/HAR/social-activity-recogniton/models/pretrained/yolov8n.pt"
+    YOLO8_PATH = "/content/drive/MyDrive/HAR/social-activity-recogniton/models/pretrained/yolov8m.pt"
     DETECTION_RESULTS_DIR = "/content/drive/MyDrive/HAR/detection_results"
     RUNS_DIR = "/content/drive/MyDrive/HAR/runs"
 elif PLATFORM == "kaggle":

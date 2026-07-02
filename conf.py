@@ -47,9 +47,8 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "without_context"
-# MODEL_ARCHITECTURE = "with_context"
-# MODEL_ARCHITECTURE = "end_to_end"
+# MODEL_ARCHITECTURE = "base"
+# MODEL_ARCHITECTURE = "with_self_attention"
 MODEL_ARCHITECTURE = "with_gat"
 PERSON_LOSS_FACTOR = 10
 

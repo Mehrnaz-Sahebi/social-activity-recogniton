@@ -156,7 +156,7 @@ def main():
     elif INCLUDE_SPLITS == "all":
         sequences = np.arange(1, conf.CAD_NUM_SEQUENCES + 1).tolist()
 
-    for seq_id in range(1, len(sequences) + 1):
+    for seq_id in sequences:
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
         if not frame_paths:
             print(f"[seq {seq_id:02d}] No frames, skipping.")
