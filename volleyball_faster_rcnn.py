@@ -45,7 +45,7 @@ DEBUG_DIR       = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
 
 LOWER_PINK       = np.array([0,  70, 200], dtype=np.uint8)
 UPPER_PINK       = np.array([6, 195, 255], dtype=np.uint8)
-MORPH_KERNEL_SIZE = 81
+MORPH_KERNEL_SIZE = 75
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
