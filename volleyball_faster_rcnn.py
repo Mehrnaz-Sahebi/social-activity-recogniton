@@ -34,8 +34,8 @@ IOU_EVAL_THRESH      = 0.2
 USE_COURT_FILTER  = True
 SAVE_DEBUG_IMAGES = True
 
-INCLUDE_SPLITS = "test"
-# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "test"
+INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
 OUTPUT_FILENAME = "volleyball_faster_rcnn_detection_results_" + INCLUDE_SPLITS + ".csv"
