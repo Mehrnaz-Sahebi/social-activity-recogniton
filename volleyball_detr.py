@@ -23,9 +23,9 @@ CONF_THRESH        = 0.40
 MIN_WIDTH_PX       = 5
 MAX_DETS_PER_IMAGE = 40
 PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
-IOU_EVAL_THRESH    = 0.20
+IOU_EVAL_THRESH    = 0.2
 
-CHECKPOINT      = "IDEA-Research/grounding-dino-tiny"  # or "IDEA-Research/grounding-dino-base"
+CHECKPOINT      = "IDEA-Research/grounding-dino-base"  # or "IDEA-Research/grounding-dino-base"
 OUTPUT_FILENAME = "volleyball_dino_detection_results.csv"
 OUTPUT_JSON     = "volleyball_dino_detection_results.json"
 DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
