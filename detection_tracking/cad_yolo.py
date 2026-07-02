@@ -25,8 +25,8 @@ PERSON_CLASS_ID = 0
 IOU_EVAL_THRESH = 0.26
 MAX_DET = 9
 
-INCLUDE_SPLITS = "test"
-# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "test"
+INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
 OUTPUT_FILENAME = "CAD_yolo_detection_results_" + INCLUDE_SPLITS + ".csv"
