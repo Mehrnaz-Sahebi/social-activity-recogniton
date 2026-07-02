@@ -25,11 +25,11 @@ from volleyball_datahepler import VolleyballDataHelper
 # Configuration
 # ──────────────────────────────────────────────
 CONF_THRESH          = 0.25
-NMS_IOU              = 0.4
+NMS_IOU              = 0.5
 MAX_DETS_PER_IMAGE   = 40
 MIN_WIDTH_PX         = 5
 PERSON_CLASS_ID      = 1          # COCO class id for person
-IOU_EVAL_THRESH      = 0.20
+IOU_EVAL_THRESH      = 0.26
 
 USE_COURT_FILTER  = True
 SAVE_DEBUG_IMAGES = True
