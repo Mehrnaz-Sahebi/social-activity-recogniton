@@ -75,14 +75,13 @@ class SocialCADDataHelper:
                 path = os.path.join(self.annotations_dir, file)
                 df = pd.read_csv(path, sep="\t", names=cols)
                 df["sequence"] = seq_id
-
+                df = self.preprocess_annotation(df)
                 all_annotations.append(df)
                 self.sequences.append(seq_id)
 
             all_annotations_df = pd.concat(all_annotations, ignore_index=True)
             # self.summarize_annotations(all_annotations_df, "before")
             # self.get_bbox_width_stats_per_sequence()
-            all_annotations_df = self.preprocess_annotation(all_annotations_df)
             # self.summarize_annotations(all_annotations_df, "after")
             all_annotations_df = (
                 all_annotations_df.sort_values(by=["sequence", "frame"])
@@ -335,6 +334,7 @@ class SocialCADDataHelper:
             return df
 
         height, width = img.shape[:2]
+        print(seq_id, height, width)
 
         # save original dimensions so boxes can be reconstructed later
         df["img_width"] = width

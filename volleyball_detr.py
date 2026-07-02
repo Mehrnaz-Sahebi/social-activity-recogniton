@@ -207,7 +207,7 @@ def main():
     datahelper = VolleyballDataHelper(
         sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
         annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
 
     processor = DetrImageProcessor.from_pretrained(CHECKPOINT)

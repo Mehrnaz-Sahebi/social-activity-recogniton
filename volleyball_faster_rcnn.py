@@ -205,7 +205,7 @@ def main():
     datahelper = VolleyballDataHelper(
         sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
         annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
 
     weights = FasterRCNN_ResNet50_FPN_V2_Weights.COCO_V1

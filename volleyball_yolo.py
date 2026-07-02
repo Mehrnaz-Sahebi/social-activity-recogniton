@@ -31,8 +31,8 @@ SAVE_DEBUG_IMAGES = True
 
 
 
-INCLUDE_SPLITS = "test"
-# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "test"
+INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
 OUTPUT_FILENAME = "volleyball_yolo_detection_results_" + INCLUDE_SPLITS + ".csv"
@@ -290,7 +290,7 @@ def main():
     datahelper = VolleyballDataHelper(
         sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
         annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
     model = YOLO(paths.YOLO8_PATH)
 

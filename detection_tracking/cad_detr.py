@@ -131,7 +131,7 @@ def main():
     datahelper = SocialCADDataHelper(
         sequences_dir=paths.CAD_SEQUENCES_DIR,
         annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
 
     processor = DetrImageProcessor.from_pretrained(CHECKPOINT)

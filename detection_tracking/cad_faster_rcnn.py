@@ -30,8 +30,8 @@ MIN_WIDTH_PX         = 26
 PERSON_CLASS_ID      = 1
 IOU_EVAL_THRESH      = 0.26
 
-INCLUDE_SPLITS = "test"
-# INCLUDE_SPLITS = "train"
+# INCLUDE_SPLITS = "test"
+INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
 OUTPUT_FILENAME = "CAD_faster_rcnn_detection_results_" + INCLUDE_SPLITS + ".csv"
@@ -134,7 +134,7 @@ def main():
     datahelper = SocialCADDataHelper(
         sequences_dir=paths.CAD_SEQUENCES_DIR,
         annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
-        reload=False,
+        reload=True,
     )
 
     weights = FasterRCNN_ResNet50_FPN_V2_Weights.COCO_V1
