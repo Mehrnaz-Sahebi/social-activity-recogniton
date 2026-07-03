@@ -8,42 +8,32 @@ import conf
 class PersonFeatureExtractor(nn.Module):
     def __init__(
         self,
+        use_self_attention,
         roi_size=5,
         feat4_dim=1024,
         dropout=conf.DROPOUT,
-        alpha=0.5
+        alpha=1.0
     ):
         super().__init__()
 
+        self.use_self_attention = use_self_attention
         self.roi_size = roi_size
         self.feat4_dim = feat4_dim
         self.alpha = alpha
         self.dropout = nn.Dropout(dropout)
 
-        # ======================================
-        # 1 Self-Attention on ROI tokens
-        # ======================================
-        proj_qk_dim = feat4_dim // 8
-        self.q_proj = nn.Linear(feat4_dim, proj_qk_dim)
-        self.k_proj = nn.Linear(feat4_dim, proj_qk_dim)
-        self.v_proj = nn.Linear(feat4_dim, feat4_dim)
+        # Self-Attention Components
+        if self.use_self_attention:
 
-        self.attn_softmax = nn.Softmax(dim=-1)
+            proj_qk_dim = feat4_dim // 8
+            self.q_proj = nn.Linear(feat4_dim, proj_qk_dim)
+            self.k_proj = nn.Linear(feat4_dim, proj_qk_dim)
+            self.v_proj = nn.Linear(feat4_dim, feat4_dim)
+            self.attn_softmax = nn.Softmax(dim=-1)
 
-        # Positional embedding (currently unused)
-        self.pos_embed = nn.Parameter(
-            torch.randn(1, roi_size * roi_size, feat4_dim)
-        )
+            self.norm1 = nn.LayerNorm(feat4_dim)
 
-        # Two normalization layers for attention + MLP blocks
-        self.norm1 = nn.LayerNorm(feat4_dim)
-        self.norm2 = nn.LayerNorm(feat4_dim)
-
-        self.token_attn = nn.Linear(feat4_dim, 1)
-
-        # ============================================================
-        # 2 Feed-forward MLP block with α-scaled residuals
-        # ============================================================
+        # feed-forward mlp block
         self.mlp = nn.Sequential(
             nn.Linear(feat4_dim, feat4_dim * 2),
             nn.GELU(),
@@ -51,6 +41,10 @@ class PersonFeatureExtractor(nn.Module):
             nn.Linear(feat4_dim * 2, feat4_dim),
             nn.Dropout(dropout),
         )
+        self.norm2 = nn.LayerNorm(feat4_dim)
+
+        # token aggregation
+        self.token_attn = nn.Linear(feat4_dim, 1)
 
 
     def forward(self, f4, boxes):
@@ -66,9 +60,7 @@ class PersonFeatureExtractor(nn.Module):
         img_h, img_w = 100, 100
         spatial_scale = Wf / img_w
 
-        # -----------------cross-------------------------------------------
-        # Build ROI tensors
-        # ------------------------------------------------------------
+        # Prepare RoIs: Add batch index to each box
         roi_list = []
         for b_idx, per_img_boxes in enumerate(boxes):
             if per_img_boxes.numel() == 0:
@@ -83,11 +75,9 @@ class PersonFeatureExtractor(nn.Module):
         if not roi_list:
             return torch.empty(0, self.feat4_dim, device=f4.device)
 
-        rois = torch.cat(roi_list, dim=0)
+        rois = torch.cat(roi_list, dim=0) # [N_total, 5]
 
-        # ------------------------------------------------------------
-        # ROIAlign → fixed spatial crops for each person
-        # ------------------------------------------------------------
+        # ROI Align
         roi_feats = roi_align(
             f4,
             rois,
@@ -96,46 +86,39 @@ class PersonFeatureExtractor(nn.Module):
             aligned=True,
         )  # [N_total, 1024, 5, 5]
 
-        # ------------------------------------------------------------
-        # Tokenize spatial patches
-        # ------------------------------------------------------------
-        tokens = roi_feats.flatten(2).permute(0, 2, 1)  # [N, 25, 1024]
+        # [N, 1024, 5, 5] → [N, 1024, 25] → [N, 25, 1024]
+        tokens = roi_feats.flatten(2).permute(0, 2, 1)
 
 
-        # ============================================================
         # Self-Attention block
-        # ============================================================
-        Q = self.q_proj(tokens)
-        K = self.k_proj(tokens)
-        V = self.v_proj(tokens)
+        if self.use_self_attention:
+            Q = self.q_proj(tokens)
+            K = self.k_proj(tokens)
+            V = self.v_proj(tokens)
 
-        attn_scores = torch.bmm(Q, K.transpose(1, 2)) / (Q.size(-1) ** 0.5)
-        attn_weights = self.attn_softmax(attn_scores)
-        attn_weights = self.dropout(attn_weights)
+            attn_scores = torch.bmm(Q, K.transpose(1, 2)) / (Q.size(-1) ** 0.5)
+            attn_weights = self.attn_softmax(attn_scores)
+            attn_weights = self.dropout(attn_weights)
 
-        attn_out = torch.bmm(attn_weights, V)
+            attn_out = torch.bmm(attn_weights, V) # [N, 25, 1024]
 
-        # α-scaled residual connection
-        x = self.norm1(tokens + self.alpha * attn_out)
+            # α-scaled residual connection
+            x = self.norm1(tokens + self.alpha * attn_out)
+        else:
+            x = tokens
 
-        # ------------------------------------------------------------
-        # Feed-forward + residual
-        # ------------------------------------------------------------
+        # Feed-forward
         mlp_out = self.mlp(x)
         tokens_out = self.norm2(x + self.alpha * mlp_out)
         tokens_out = self.dropout(tokens_out)
 
-        # Token pooling (mean across 25 tokens)
-        # compute attention weights
-        attn_scores = self.token_attn(tokens_out)  # [N,25,1]
-        attn_weights = torch.softmax(attn_scores, dim=1)
+        # Compute attention scores for each token
+        attn_scores = self.token_attn(tokens_out)  # [N, 25, 1]
+        attn_weights = torch.softmax(attn_scores, dim=1)  # Normalize over tokens
 
-        # weighted sum
-        person_feats = (tokens_out * attn_weights).sum(dim=1)  # [N,1024]
+        # Weighted sum to produce final per-person feature
+        person_feats = (tokens_out * attn_weights).sum(dim=1)  # [N, 1024]
 
-        # ============================================================
-        # Global Context pooling
-        # ============================================================
-        batch_indices = rois[:, 0].long()
+        batch_indices = rois[:, 0].long()  # [N_total]
 
         return batch_indices, person_feats

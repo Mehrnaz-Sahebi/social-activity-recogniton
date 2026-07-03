@@ -1,3 +1,4 @@
+
 import torch.nn as nn
 import torch
 import conf
@@ -11,22 +12,20 @@ from individual_activity_recognition.group_attention import GroupGATLayer
 class IndividualActivityRecognitionModel(nn.Module):
     def __init__(
         self,
-        use_context,
-        predict_group,
+        use_self_attention,
         use_gat,
-        num_individual_classes = conf.CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES,
-        num_group_classes = conf.CAD_NUM_GROUP_ACTIVITY_CLASSES,
+        num_individual_classes,
+        num_group_classes,
         feat4_dim=1024,
         feat5_dim=2048,
         dropout=conf.DROPOUT,
     ):
         super().__init__()
 
-        self.use_context = use_context
-        self.predict_group = predict_group
+        self.use_self_attention = use_self_attention
         self.use_gat = use_gat
         self.i3d_feature_extractor = I3DFeatureExtractor()
-        self.person_extract = PersonFeatureExtractor()
+        self.person_extract = PersonFeatureExtractor(use_self_attention= use_self_attention)
 
         self.context_proj = nn.Sequential(
             nn.Linear(feat5_dim, feat4_dim),
@@ -35,48 +34,49 @@ class IndividualActivityRecognitionModel(nn.Module):
             nn.Linear(feat4_dim, feat4_dim),
             nn.Dropout(dropout),
         )
+        # normalizes 4f
         self.person_fuse_norm = nn.LayerNorm(feat4_dim)
-
+        # classifier for individual activities
         self.person_clf = PersonClassifier(num_classes=num_individual_classes, input_dim=feat4_dim)
-
-        if use_context:
-            self.context_fuse_norm = nn.LayerNorm(feat4_dim)
-            self.ctx_alpha = nn.Parameter(torch.tensor(0.5))
+        # normalize c5 that has already been reshaped to 4f dimensions
+        self.context_fuse_norm = nn.LayerNorm(feat4_dim)
+        # a weight for addition
+        self.ctx_alpha = nn.Parameter(torch.tensor(0.5))
 
         if use_gat:
             self.group_gat = GroupGATLayer(feat_dim=feat4_dim, dropout=dropout)
-
-        if self.predict_group:
-            self.context_fuse_norm = nn.LayerNorm(feat4_dim)
-            self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
+        # classifier for group activities
+        self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
 
 
     def forward(self, x, boxes, group_ids=None):
-
+        # extract i3d features from the clip
         f4, c5, center = self.i3d_feature_extractor(x)
 
+        # do self attention and rio align to get representations for each person
         batch_indices, person_feats = self.person_extract(f4, boxes)
+        # normalize person representations
+        person_feats = self.person_fuse_norm(person_feats)
+        # updating each person representation with gat
+        if self.use_gat:
+            person_feats = self.group_gat(person_feats, batch_indices, group_ids)
+        # max pooling all the representations in a clip
+        pooled_person_feats = torch.zeros(x.size(0), person_feats.size(1), device=person_feats.device)
+        for b in range(x.size(0)):
+            mask = batch_indices == b
+            if mask.any():
+                pooled_person_feats[b] = person_feats[mask].max(dim=0)[0]
 
+
+        # change the dimensions of c5 to match person representations
         g = c5.mean(dim=[2, 3, 4])  # [B,2048]
         global_ctx = self.context_proj(g)  # [B,1024]
 
-        person_feats = self.person_fuse_norm(person_feats)
+        # add pooled person features to global context of the clip
+        fused = self.ctx_alpha * pooled_person_feats + (1 - self.ctx_alpha) * global_ctx
 
-        if self.use_context:
-            g_expanded = self.context_fuse_norm(global_ctx[batch_indices])
-            fused = person_feats + self.ctx_alpha * g_expanded
-        else:
-            fused = person_feats
+        person_logits = self.person_clf(person_feats)
 
-        if self.use_gat:
-            if group_ids is not None:
-                fused = self.group_gat(fused, batch_indices, group_ids)
-
-        person_logits = self.person_clf(fused)
-
-        group_logits = None
-        if self.predict_group:
-            g_expanded = self.context_fuse_norm(global_ctx)
-            group_logits = self.group_clf(g_expanded)
+        group_logits = self.group_clf(fused)
 
         return person_logits, group_logits

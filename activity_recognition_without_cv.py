@@ -155,20 +155,16 @@ def get_label_distribution(dataset, indices, label_col):
 #TODO to be fixed but it has nothing to do with datasets so ignore for now
 
 def build_model():
-    if conf.MODEL_ARCHITECTURE == "with_context":
-        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=False,
+    if conf.MODEL_ARCHITECTURE == "base":
+        m = IndividualActivityRecognitionModel(use_self_attention=False, use_gat=False,
                                                num_individual_classes=NUM_INDIVIDUAL_CLASSES,
                                                num_group_classes=NUM_GROUP_CLASSES).to(device)
-    elif conf.MODEL_ARCHITECTURE == "without_context":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False,
-                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
-                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
-    elif conf.MODEL_ARCHITECTURE == "end_to_end":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False,
+    elif conf.MODEL_ARCHITECTURE == "with_self_attention":
+        m = IndividualActivityRecognitionModel(use_self_attention=True, use_gat=False,
                                                num_individual_classes=NUM_INDIVIDUAL_CLASSES,
                                                num_group_classes=NUM_GROUP_CLASSES).to(device)
     elif conf.MODEL_ARCHITECTURE == "with_gat":
-        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=True,
+        m = IndividualActivityRecognitionModel(use_self_attention=True, use_gat=True,
                                                num_individual_classes=NUM_INDIVIDUAL_CLASSES,
                                                num_group_classes=NUM_GROUP_CLASSES).to(device)
     else:
@@ -361,13 +357,12 @@ def run_eval(loader, split_name, epoch_label):
             all_person_preds.append(person_preds.cpu().numpy())
             all_person_labels.append(person_labels.cpu().numpy())
 
-            if conf.MODEL_ARCHITECTURE == "end_to_end":
-                group_loss_sum += group_criterion(group_logits, group_labels).item()
-                group_preds     = group_logits.argmax(dim=1)
-                group_correct  += (group_preds == group_labels).sum().item()
-                group_total    += group_labels.size(0)
-                all_group_preds.append(group_preds.cpu().numpy())
-                all_group_labels.append(group_labels.cpu().numpy())
+            group_loss_sum += group_criterion(group_logits, group_labels).item()
+            group_preds     = group_logits.argmax(dim=1)
+            group_correct  += (group_preds == group_labels).sum().item()
+            group_total    += group_labels.size(0)
+            all_group_preds.append(group_preds.cpu().numpy())
+            all_group_labels.append(group_labels.cpu().numpy())
 
     np.savez(
         os.path.join(predictions_dir, f"{split_name}_{epoch_label}.npz"),
@@ -375,16 +370,14 @@ def run_eval(loader, split_name, epoch_label):
         person_labels=np.concatenate(all_person_labels),
         **({"group_preds":  np.concatenate(all_group_preds),
             "group_labels": np.concatenate(all_group_labels)}
-           if conf.MODEL_ARCHITECTURE == "end_to_end" else {})
-    )
+    ))
 
     results = {
         f"{split_name}_person_loss": person_loss_sum / len(loader),
         f"{split_name}_person_acc":  person_correct / person_total,
+        f"{split_name}_group_loss": group_loss_sum / len(loader),
+        f"{split_name}_group_acc" : group_correct / group_total
     }
-    if conf.MODEL_ARCHITECTURE == "end_to_end":
-        results[f"{split_name}_group_loss"] = group_loss_sum / len(loader)
-        results[f"{split_name}_group_acc"]  = group_correct / group_total
     return results
 
 
@@ -433,11 +426,9 @@ if conf.RUN_MODE == "train":
                 person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
                 person_loss = person_criterion(person_logits, person_labels)
 
-                if conf.MODEL_ARCHITECTURE == "end_to_end":
-                    group_loss = group_criterion(group_logits, group_labels)
-                    loss = conf.PERSON_LOSS_FACTOR * person_loss + group_loss
-                else:
-                    loss = person_loss
+                group_loss = group_criterion(group_logits, group_labels)
+                loss = conf.PERSON_LOSS_FACTOR * person_loss + group_loss
+
 
                 optimizer.zero_grad()
                 loss.backward()
@@ -448,17 +439,15 @@ if conf.RUN_MODE == "train":
                 train_person_total += person_labels.size(0)
                 train_person_loss_sum += person_loss.item()
 
-                if conf.MODEL_ARCHITECTURE == "end_to_end":
-                    group_preds = group_logits.argmax(dim=1)
-                    train_group_correct += (group_preds == group_labels).sum().item()
-                    train_group_total += group_labels.size(0)
-                    train_group_loss_sum += group_loss.item()
+                group_preds = group_logits.argmax(dim=1)
+                train_group_correct += (group_preds == group_labels).sum().item()
+                train_group_total += group_labels.size(0)
+                train_group_loss_sum += group_loss.item()
 
             train_person_acc = train_person_correct / train_person_total
             train_person_loss = train_person_loss_sum / len(train_loader)
-            if conf.MODEL_ARCHITECTURE == "end_to_end":
-                train_group_acc = train_group_correct / train_group_total
-                train_group_loss = train_group_loss_sum / len(train_loader)
+            train_group_acc = train_group_correct / train_group_total
+            train_group_loss = train_group_loss_sum / len(train_loader)
 
             # --- VALIDATION ---
             val_results = run_eval(val_loader, "val", f"epoch_{epoch+1:03d}")
@@ -470,11 +459,10 @@ if conf.RUN_MODE == "train":
                 "train_person_acc": train_person_acc,
                 **val_results,
             }
-            if conf.MODEL_ARCHITECTURE == "end_to_end":
-                epoch_entry.update({
-                    "train_group_loss": train_group_loss,
-                    "train_group_acc": train_group_acc,
-                })
+            epoch_entry.update({
+                "train_group_loss": train_group_loss,
+                "train_group_acc": train_group_acc,
+            })
             train_log.append(epoch_entry)
 
             with open(epoch_log_path, "w") as f:
@@ -483,9 +471,8 @@ if conf.RUN_MODE == "train":
             print(f"\n[P1] Epoch {epoch+1}/{conf.NUM_EPOCHS}")
             print(f"  Person  Train: loss={train_person_loss:.4f}  acc={train_person_acc:.4f}")
             print(f"  Person  Val:   loss={val_results['val_person_loss']:.4f}  acc={val_results['val_person_acc']:.4f}")
-            if conf.MODEL_ARCHITECTURE == "end_to_end":
-                print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
-                print(f"  Group   Val:   loss={val_results['val_group_loss']:.4f}  acc={val_results['val_group_acc']:.4f}")
+            print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
+            print(f"  Group   Val:   loss={val_results['val_group_loss']:.4f}  acc={val_results['val_group_acc']:.4f}")
             print("--------------------------------------------------------------")
 
             if val_results["val_person_acc"] > p1_best_acc:
@@ -554,11 +541,9 @@ if conf.RUN_MODE == "train":
             person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
             person_loss = person_criterion(person_logits, person_labels)
 
-            if conf.MODEL_ARCHITECTURE == "end_to_end":
-                group_loss = group_criterion(group_logits, group_labels)
-                loss = conf.PERSON_LOSS_FACTOR * person_loss + group_loss
-            else:
-                loss = person_loss
+            group_loss = group_criterion(group_logits, group_labels)
+            loss = conf.PERSON_LOSS_FACTOR * person_loss + group_loss
+
 
             optimizer.zero_grad()
             loss.backward()
@@ -569,17 +554,15 @@ if conf.RUN_MODE == "train":
             train_person_total += person_labels.size(0)
             train_person_loss_sum += person_loss.item()
 
-            if conf.MODEL_ARCHITECTURE == "end_to_end":
-                group_preds = group_logits.argmax(dim=1)
-                train_group_correct += (group_preds == group_labels).sum().item()
-                train_group_total += group_labels.size(0)
-                train_group_loss_sum += group_loss.item()
+            group_preds = group_logits.argmax(dim=1)
+            train_group_correct += (group_preds == group_labels).sum().item()
+            train_group_total += group_labels.size(0)
+            train_group_loss_sum += group_loss.item()
 
         train_person_acc = train_person_correct / train_person_total
         train_person_loss = train_person_loss_sum / len(combined_loader)
-        if conf.MODEL_ARCHITECTURE == "end_to_end":
-            train_group_acc = train_group_correct / train_group_total
-            train_group_loss = train_group_loss_sum / len(combined_loader)
+        train_group_acc = train_group_correct / train_group_total
+        train_group_loss = train_group_loss_sum / len(combined_loader)
 
         epoch_entry = {
             "phase": 2,
@@ -587,11 +570,10 @@ if conf.RUN_MODE == "train":
             "train_person_loss": train_person_loss,
             "train_person_acc": train_person_acc,
         }
-        if conf.MODEL_ARCHITECTURE == "end_to_end":
-            epoch_entry.update({
-                "train_group_loss": train_group_loss,
-                "train_group_acc": train_group_acc,
-            })
+        epoch_entry.update({
+            "train_group_loss": train_group_loss,
+            "train_group_acc": train_group_acc,
+        })
         train_log.append(epoch_entry)
 
         with open(epoch_log_path, "w") as f:
@@ -612,8 +594,7 @@ if conf.RUN_MODE == "train":
 
         print(f"\n[P2] Epoch {epoch+1}/{best_epoch}")
         print(f"  Person  Train: loss={train_person_loss:.4f}  acc={train_person_acc:.4f}")
-        if conf.MODEL_ARCHITECTURE == "end_to_end":
-            print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
+        print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
         print("--------------------------------------------------------------")
 
     # Save final Phase 2 model
@@ -653,6 +634,5 @@ elif conf.RUN_MODE == "test":
     print(f"\n{'='*60}")
     print(f"  TEST COMPLETE")
     print(f"  Person acc: {test_results['test_person_acc']:.4f}  loss: {test_results['test_person_loss']:.4f}")
-    if conf.MODEL_ARCHITECTURE == "end_to_end":
-        print(f"  Group  acc: {test_results['test_group_acc']:.4f}  loss: {test_results['test_group_loss']:.4f}")
+    print(f"  Group  acc: {test_results['test_group_acc']:.4f}  loss: {test_results['test_group_loss']:.4f}")
     print(f"{'='*60}\n")
