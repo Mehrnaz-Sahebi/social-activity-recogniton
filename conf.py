@@ -1,11 +1,11 @@
 # Choose Dataset
-DATASET = "volleyball"
-# DATASET = "CAD"
+# DATASET = "volleyball"
+DATASET = "CAD"
 
 # Choose running platform
-# PLATFORM = "local"
+PLATFORM = "local"
 # PLATFORM = "colab"
-PLATFORM = "kaggle"
+# PLATFORM = "kaggle"
 
 # Choose Running Mode
 RUN_MODE = "train"
@@ -48,14 +48,16 @@ NUM_EPOCHS = 100
 
 ## training
 # MODEL_ARCHITECTURE = "base"
-# MODEL_ARCHITECTURE = "with_self_attention"
-MODEL_ARCHITECTURE = "with_gat"
+MODEL_ARCHITECTURE = "with_self_attention"
+# MODEL_ARCHITECTURE = "with_gat"
 PERSON_LOSS_FACTOR = 10
 
 WEIGHT_DECAY = 1e-4
 LEARNING_RATE = 1e-5
 PATIENCE = 5
 DROPOUT = 0.5
+NUM_SELF_ATTENTION_HEADS = 4
+NUM_GAT_HEADS = 8
 
 # SAVE_MODEL_EVERY = 1000    # save every N training batches
 SAVE_MODEL_EPOCH = True       # save at end of epoch

@@ -12,7 +12,8 @@ class PersonFeatureExtractor(nn.Module):
         roi_size=5,
         feat4_dim=1024,
         dropout=conf.DROPOUT,
-        alpha=1.0
+        alpha=1.0,
+        num_heads = 4
     ):
         super().__init__()
 
@@ -21,11 +22,14 @@ class PersonFeatureExtractor(nn.Module):
         self.feat4_dim = feat4_dim
         self.alpha = alpha
         self.dropout = nn.Dropout(dropout)
+        self.num_heads = num_heads
 
         # Self-Attention Components
         if self.use_self_attention:
-
+            self.head_dim = feat4_dim // num_heads  # 1024 / 4 = 256 per head
             proj_qk_dim = feat4_dim // 8
+            self.qk_head_dim = proj_qk_dim // num_heads
+
             self.q_proj = nn.Linear(feat4_dim, proj_qk_dim)
             self.k_proj = nn.Linear(feat4_dim, proj_qk_dim)
             self.v_proj = nn.Linear(feat4_dim, feat4_dim)
@@ -92,15 +96,28 @@ class PersonFeatureExtractor(nn.Module):
 
         # Self-Attention block
         if self.use_self_attention:
+            N, num_tokens, _ = tokens.shape  # [N, 25, 1024]
+
+            # Project to Q, K, V
             Q = self.q_proj(tokens)
             K = self.k_proj(tokens)
             V = self.v_proj(tokens)
 
-            attn_scores = torch.bmm(Q, K.transpose(1, 2)) / (Q.size(-1) ** 0.5)
+            # Reshape for multi-head: [N, num_tokens, feat] → [N, num_heads, num_tokens, head_dim]
+            Q = Q.view(N, num_tokens, self.num_heads, self.qk_head_dim).transpose(1, 2)  # [N, 4, 25, 32]
+            K = K.view(N, num_tokens, self.num_heads, self.qk_head_dim).transpose(1, 2)  # [N, 4, 25, 32]
+            V = V.view(N, num_tokens, self.num_heads, self.head_dim).transpose(1, 2)  # [N, 4, 25, 256]
+
+            # Compute attention scores per head
+            attn_scores = torch.matmul(Q, K.transpose(-2, -1)) / (self.qk_head_dim ** 0.5)  # [N, 4, 25, 25]
             attn_weights = self.attn_softmax(attn_scores)
             attn_weights = self.dropout(attn_weights)
 
-            attn_out = torch.bmm(attn_weights, V) # [N, 25, 1024]
+            # Apply attention to values
+            attn_out = torch.matmul(attn_weights, V)  # [N, 4, 25, 256]
+
+            # Concatenate heads: [N, 4, 25, 256] → [N, 25, 4, 256] → [N, 25, 1024]
+            attn_out = attn_out.transpose(1, 2).contiguous().view(N, num_tokens, self.feat4_dim)
 
             # α-scaled residual connection
             x = self.norm1(tokens + self.alpha * attn_out)

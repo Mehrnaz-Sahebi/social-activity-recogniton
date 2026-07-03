@@ -285,14 +285,14 @@ class SocialCADDataHelper:
         # 2) Remove frames containing action == 1
         #    AND remove all rows with the same (sequence, frame)
         # -------------------------------------------------------
-        # na_mask = df["action"] == 1
-        # if na_mask.any():
-        #     bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
-        #     bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
-        #
-        #     full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
-        #     keep_mask = ~full_index.isin(bad_frame_index)
-        #     df = df.loc[keep_mask].reset_index(drop=True)
+        na_mask = df["action"] == 1
+        if na_mask.any():
+            bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
+            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+
+            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+            keep_mask = ~full_index.isin(bad_frame_index)
+            df = df.loc[keep_mask].reset_index(drop=True)
 
         # -------------------------------------------------------
         # 3) Remove ANY frame that contains negative coords
@@ -313,7 +313,7 @@ class SocialCADDataHelper:
         # 4) Now shift action labels:
         #    Remaining classes were 2..6 → subtract 1 → 1..5
         # -------------------------------------------------------
-        # df["action"] = df["action"] - 1
+        df["action"] = df["action"] - 1
 
         # -------------------------------------------------------
         # 5) Save original image size and rescale coordinates to [0, 100]

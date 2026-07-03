@@ -25,7 +25,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         self.use_self_attention = use_self_attention
         self.use_gat = use_gat
         self.i3d_feature_extractor = I3DFeatureExtractor()
-        self.person_extract = PersonFeatureExtractor(use_self_attention= use_self_attention)
+        self.person_extract = PersonFeatureExtractor(use_self_attention= use_self_attention, num_heads=conf.NUM_SELF_ATTENTION_HEADS)
 
         self.context_proj = nn.Sequential(
             nn.Linear(feat5_dim, feat4_dim),

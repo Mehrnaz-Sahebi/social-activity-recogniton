@@ -20,7 +20,6 @@ from conf import START_EPOCH
 from volleyball_datahepler import VolleyballDataHelper
 from volleyball_dataset import VolleyballDataset
 
-#nothing is wrong in this section
 # ============================================================
 #             1. RUN MANAGEMENT + LOG DIRECTORY
 # ============================================================
