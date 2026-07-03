@@ -106,7 +106,7 @@ elif conf.RUN_MODE == "test":
         dataset = SocialCADDataset(datahelper, num_frames=conf.CAD_NUM_FRAMES_PER_CLIP, transform=transform)
     elif conf.DATASET == "CAD" and conf.BOUNDING_BOXES == "detected":
         datahelper = SocialCADDataHelper(paths.CAD_SEQUENCES_DIR, paths.SOCIAL_CAD_ANNOTATIONS_DIR,
-                                                  csv_name="detected_social_cad_annotations.csv", reload=False)
+                                                  csv_name="social_cad_annotations_with_detection.csv", reload=False)
         dataset = SocialCADDataset(datahelper, num_frames=conf.CAD_NUM_FRAMES_PER_CLIP, transform=transform)
     elif conf.DATASET == "volleyball" and conf.BOUNDING_BOXES == "ground_truth":
         datahelper = VolleyballDataHelper(paths.VOLLEYBALL_SEQUENCES_DIR, paths.VOLLEYBALL_ANNOTATIONS_DIR,
@@ -114,7 +114,7 @@ elif conf.RUN_MODE == "test":
         dataset = VolleyballDataset(datahelper, num_frames=conf.VOLLEYBALL_NUM_FRAMES_PER_CLIP, transform=transform)
     elif conf.DATASET == "volleyball" and conf.BOUNDING_BOXES == "detected":
         datahelper = VolleyballDataHelper(paths.VOLLEYBALL_SEQUENCES_DIR, paths.VOLLEYBALL_ANNOTATIONS_DIR,
-                                                   csv_name="detected_volleyball_annotations.csv", reload=False)
+                                                   csv_name="volleyball_annotations_with_detection.csv", reload=False)
         dataset = VolleyballDataset(datahelper, num_frames=conf.VOLLEYBALL_NUM_FRAMES_PER_CLIP, transform=transform)
 
 print(f"Dataset loaded: {len(dataset)} clips.\n")

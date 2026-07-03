@@ -1,0 +1,248 @@
+# run_faster_rcnn_inference.py
+
+import os
+import time
+import numpy as np
+import pandas as pd
+import torch
+import torchvision
+from torchvision.models.detection import (
+    fasterrcnn_resnet50_fpn_v2,
+    FasterRCNN_ResNet50_FPN_V2_Weights,
+)
+from PIL import Image
+
+import conf
+import paths
+from volleyball_datahepler import VolleyballDataHelper
+
+# ──────────────────────────────────────────────
+# Configuration
+# ──────────────────────────────────────────────
+CONF_THRESH          = 0.15
+NMS_IOU              = 0.5
+MAX_DETS_PER_IMAGE   = 40
+MIN_WIDTH_PX         = 5
+PERSON_CLASS_ID      = 1          # COCO class id for person
+IOU_EVAL_THRESH      = 0.4
+
+# ──────────────────────────────────────────────
+# Helpers
+# ──────────────────────────────────────────────
+
+def frame_id_from_path(img_path: str) -> int:
+    return int(os.path.splitext(os.path.basename(img_path))[0])
+
+
+def _box_iou(a, b) -> float:
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    if inter == 0.0:
+        return 0.0
+    return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter)
+
+
+def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THRESH):
+    gt_df = datahelper.annotations[["sequence", "frame", "x1", "y1", "x2", "y2",
+                                    "action", "group_activity"]].copy()
+    all_records = []
+
+    total_tp = total_fp = total_fn = 0
+    all_scores, all_tp_flags = [], []
+
+    for seq_id, seq_det in df_dets.groupby("sequence"):
+        seq_gt = gt_df[gt_df["sequence"] == seq_id]
+
+        for frame_id, frame_det in seq_det.groupby("frame"):
+            gt_rows = seq_gt[seq_gt["frame"] == frame_id]
+            gt_boxes = gt_rows[["x1", "y1", "x2", "y2"]].values.tolist()
+            dets = frame_det
+
+            matched_gt = set()
+
+            # Process detections
+            for _, det in dets.iterrows():
+                det_box = [det.x1, det.y1, det.x2, det.y2]
+                best_iou, best_idx = 0.0, -1
+
+                for i, gt in enumerate(gt_boxes):
+                    if i in matched_gt:
+                        continue
+                    iou = _box_iou(det_box, gt)
+                    if iou > best_iou:
+                        best_iou, best_idx = iou, i
+
+                if best_iou >= iou_thresh and best_idx != -1:
+                    # TP: use GT metadata + detection coordinates
+                    matched_gt.add(best_idx)
+                    gt_row = gt_rows.iloc[best_idx]
+                    all_records.append({
+                        "sequence": seq_id,
+                        "frame": frame_id,
+                        "x1": det.x1,
+                        "y1": det.y1,
+                        "x2": det.x2,
+                        "y2": det.y2,
+                        "action": gt_row["action"],
+                        "group_activity": gt_row["group_activity"],
+                        "detection_type": "TP"
+                    })
+                    total_tp += 1
+                    all_scores.append(float(det.confidence_score))
+                    all_tp_flags.append(1)
+                else:
+                    # FP: detection coordinates + metadata = -1
+                    all_records.append({
+                        "sequence": seq_id,
+                        "frame": frame_id,
+                        "x1": det.x1,
+                        "y1": det.y1,
+                        "x2": det.x2,
+                        "y2": det.y2,
+                        "action": -1,
+                        "group_activity": -1,
+                        "detection_type": "FP"
+                    })
+                    total_fp += 1
+                    all_scores.append(float(det.confidence_score))
+                    all_tp_flags.append(0)
+
+            # FN: unmatched GT boxes
+            for i, gt_row in gt_rows.iterrows():
+                if gt_rows.index.get_loc(i) not in matched_gt:
+                    all_records.append({
+                        "sequence": seq_id,
+                        "frame": frame_id,
+                        "x1": np.nan,
+                        "y1": np.nan,
+                        "x2": np.nan,
+                        "y2": np.nan,
+                        "action": gt_row["action"],
+                        "group_activity": gt_row["group_activity"],
+                        "detection_type": "FN"
+                    })
+                    total_fn += 1
+
+    order = sorted(range(len(all_scores)), key=lambda i: -all_scores[i])
+    total_gt = total_tp + total_fn
+    tp_cum = fp_cum = 0
+    precisions, recalls = [], []
+    for i in order:
+        tp_cum += all_tp_flags[i]
+        fp_cum += 1 - all_tp_flags[i]
+        precisions.append(tp_cum / (tp_cum + fp_cum))
+        recalls.append(tp_cum / total_gt if total_gt > 0 else 0.0)
+
+    ap = sum(
+        max((p for p, r in zip(precisions, recalls) if r >= t), default=0.0)
+        for t in [i / 10 for i in range(11)]
+    ) / 11
+
+    prec = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
+    rec  = total_tp / total_gt              if total_gt               > 0 else 0.0
+    f1   = 2 * prec * rec / (prec + rec)   if (prec + rec)           > 0 else 0.0
+
+    print(f"\n── Evaluation (IoU ≥ {iou_thresh}) ──────────────")
+    print(f"  TP={total_tp}  FP={total_fp}  FN={total_fn}")
+    print(f"  Precision : {prec:.4f}")
+    print(f"  Recall    : {rec:.4f}")
+    print(f"  F1        : {f1:.4f}")
+    print(f"  AP@{iou_thresh} : {ap:.4f}")
+
+    return {"TP": total_tp, "FP": total_fp, "FN": total_fn,
+            "precision": prec, "recall": rec, "f1": f1, "AP": ap}, pd.DataFrame(all_records)
+
+
+# ──────────────────────────────────────────────
+# Main
+# ──────────────────────────────────────────────
+
+def main():
+    os.makedirs(paths.DETECTION_RESULTS_DIR, exist_ok=True)
+
+    datahelper = VolleyballDataHelper(
+        sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
+        annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
+        reload=True,
+    )
+
+    weights = FasterRCNN_ResNet50_FPN_V2_Weights.COCO_V1
+    model = fasterrcnn_resnet50_fpn_v2(weights=weights)
+
+    model.roi_heads.score_thresh = CONF_THRESH
+    model.roi_heads.nms_thresh = NMS_IOU
+    model.roi_heads.detections_per_img = MAX_DETS_PER_IMAGE
+
+    device_str = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(device_str)
+    model.eval()
+
+    transform = weights.transforms()
+
+    print(f"Device       : {device_str}")
+    print(f"Model        : FasterRCNN-ResNet50-FPN-v2")
+    print(f"CONF_THRESH  : {CONF_THRESH}")
+    print(f"NMS_IOU      : {NMS_IOU}")
+    print(f"IOU_EVAL     : {IOU_EVAL_THRESH}")
+    print(f"MAX_DET      : {MAX_DETS_PER_IMAGE}")
+    print(f"MIN_WIDTH_PX : {MIN_WIDTH_PX}")
+
+    records = []
+    sequences = conf.VOLLEYBALL_TEST_SEQUENCES
+
+    for seq_id in sequences:
+        frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
+        if not frame_paths:
+            print(f"[seq {seq_id:02d}] No frames, skipping.")
+            continue
+        print(f"[seq {seq_id:02d}] {len(frame_paths)} frames …")
+
+        for img_path in frame_paths:
+            frame_id = frame_id_from_path(img_path)
+            img_pil = Image.open(img_path).convert("RGB")
+            img_w, img_h = img_pil.size
+
+            img_tensor = transform(img_pil).to(device_str)
+            with torch.no_grad():
+                outputs = model([img_tensor])[0]
+
+            boxes = outputs["boxes"].cpu()
+            scores = outputs["scores"].cpu()
+            labels = outputs["labels"].cpu()
+
+            for box, score, label in zip(boxes, scores, labels):
+                if int(label) != PERSON_CLASS_ID:
+                    continue
+                x1, y1, x2, y2 = box.tolist()
+                if (x2 - x1) < MIN_WIDTH_PX:
+                    continue
+                records.append({
+                    "sequence": seq_id,
+                    "frame": frame_id,
+                    "x1": (x1 / img_w) * 100,
+                    "y1": (y1 / img_h) * 100,
+                    "x2": (x2 / img_w) * 100,
+                    "y2": (y2 / img_h) * 100,
+                    "img_width": img_w,
+                    "img_height": img_h,
+                })
+
+    if not records:
+        print("No detections found.")
+        return
+
+    df = (pd.DataFrame(records)
+          .sort_values(["sequence", "frame"])
+          .reset_index(drop=True))
+
+    metrics, eval_df = evaluate(df, datahelper)
+
+    # Save the enriched eval_df
+    out_path_eval = os.path.join(paths.VOLLEYBALL_ANNOTATIONS_DIR, "volleyball_annotations_with_detection.csv")
+    eval_df.to_csv(out_path_eval, index=False)
+    print(f"\nEnriched detections (TP/FP/FN) → {out_path_eval}")
+
+
+if __name__ == "__main__":
+    main()
