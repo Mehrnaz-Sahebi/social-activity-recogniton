@@ -269,8 +269,14 @@ train_log = []
 if RESUME_RUN_ID is not None and os.path.isfile(epoch_log_path):
     with open(epoch_log_path) as f:
         train_log = json.load(f)
-    if conf.RUN_MODE == "train" and START_EPOCH > 1:
-        train_log = [e for e in train_log if not (e["phase"] == 2 and e["epoch"] >= START_EPOCH)]
+    if conf.RUN_MODE == "train":
+        if START_EPOCH > 1:
+            # Trim Phase 2 logs from the starting epoch onwards
+            train_log = [e for e in train_log if not (e["phase"] == 2 and e["epoch"] >= START_EPOCH)]
+        else:
+            # If starting Phase 2 from scratch (START_EPOCH == 1) but Phase 1 is already complete,
+            # wipe out all Phase 2 logs and keep only Phase 1 logs.
+            train_log = [e for e in train_log if e["phase"] == 1]
 
 
 best_acc       = 0.0
