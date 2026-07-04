@@ -423,7 +423,21 @@ def run_eval(loader, split_name, epoch_label):
             frames = batch["frames"].to(device)
             boxes = [b.to(device) for b in batch["batch_boxes_list"]]
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
-            group_labels = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
+            group_labels_list = []
+            for g in batch["batch_group_activities_list"]:
+                # Filter out invalid placeholder labels (like <= 0 before shift, or <= -1)
+                # Assuming valid raw annotations are 1-based (1, 2, 3...) and FP/dummy is <= 0
+                valid_g = g[g > 0]
+
+                if len(valid_g) > 0:
+                    # Use the first valid person's group label and shift to 0-indexed
+                    group_labels_list.append(valid_g[0].to(device) - 1)
+                else:
+                    # Fallback: if the entire clip contains only FP boxes and no GT match at all,
+                    # assign a temporary dummy class (-1) so it gets safely ignored by our masks.
+                    group_labels_list.append(torch.tensor(-1, device=device))
+
+            group_labels = torch.stack(group_labels_list)
             group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]],
                                   0) if conf.DATASET == "CAD" else None
 
