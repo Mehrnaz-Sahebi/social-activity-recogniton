@@ -8,8 +8,8 @@ PLATFORM = "colab"
 # PLATFORM = "kaggle"
 
 # Choose Running Mode
-# RUN_MODE = "train"
-RUN_MODE = "test"
+RUN_MODE = "train"
+# RUN_MODE = "test"
 
 # Choose what bounding boxes to use
 BOUNDING_BOXES = "ground_truth"
@@ -47,8 +47,8 @@ NUM_EPOCHS = 100
 
 
 ## training
-MODEL_ARCHITECTURE = "base"
-# MODEL_ARCHITECTURE = "with_self_attention"
+# MODEL_ARCHITECTURE = "base"
+MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
 PERSON_LOSS_FACTOR = 10
 
