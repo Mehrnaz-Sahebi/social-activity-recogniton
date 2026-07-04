@@ -75,67 +75,68 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                     if iou > best_iou:
                         best_iou, best_idx = iou, i
 
-                is_tp = best_iou >= iou_thresh and best_idx != -1
+                    is_tp = best_iou >= iou_thresh and best_idx != -1
 
-                # record score + tp/fp flag for PR curve (score not saved to CSV)
-                all_scores.append(det.score)
-                all_tp_flags.append(1 if is_tp else 0)
+                    # record score + tp/fp flag for PR curve
+                    all_scores.append(det.score)
+                    all_tp_flags.append(1 if is_tp else 0)
 
-                if is_tp:
-                    # TP: use GT metadata + detection coordinates
-                    matched_gt.add(best_idx)
-                    gt_row = gt_rows.iloc[best_idx]
-                    all_records.append({
-                        "sequence": seq_id,
-                        "frame": frame_id,
-                        "x1": det.x1,
-                        "y1": det.y1,
-                        "x2": det.x2,
-                        "y2": det.y2,
-                        "action": gt_row["action"],
-                        "social_activity": gt_row["social_activity"],
-                        "track_id": gt_row["track_id"],
-                        "group_id": gt_row["group_id"],
-                        "group_activity": gt_row["group_activity"],
-                        "detection_type": "TP"
-                    })
-                    total_tp += 1
-                else:
-                    # FP: detection coordinates + metadata = -1
-                    all_records.append({
-                        "sequence": seq_id,
-                        "frame": frame_id,
-                        "x1": det.x1,
-                        "y1": det.y1,
-                        "x2": det.x2,
-                        "y2": det.y2,
-                        "action": -1,
-                        "social_activity": -1,
-                        "track_id": -1,
-                        "group_id": -1,
-                        "group_activity": -1,
-                        "detection_type": "FP"
-                    })
-                    total_fp += 1
+                    if is_tp:
+                        matched_gt.add(best_idx)
+                        gt_row = gt_rows.iloc[best_idx]
+                        all_records.append({
+                            "sequence": seq_id,
+                            "frame": frame_id,
+                            "x1": det.x1,
+                            "y1": det.y1,
+                            "x2": det.x2,
+                            "y2": det.y2,
+                            "action": gt_row["action"],
+                            "social_activity": gt_row["social_activity"],
+                            "track_id": gt_row["track_id"],
+                            "group_id": gt_row["group_id"],
+                            "group_activity": gt_row["group_activity"],
+                            "detection_type": "TP",
+                            "score": det.score,  # ADD
+                        })
+                        total_tp += 1
+                    else:
+                        all_records.append({
+                            "sequence": seq_id,
+                            "frame": frame_id,
+                            "x1": det.x1,
+                            "y1": det.y1,
+                            "x2": det.x2,
+                            "y2": det.y2,
+                            "action": -1,
+                            "social_activity": -1,
+                            "track_id": -1,
+                            "group_id": -1,
+                            "group_activity": -1,
+                            "detection_type": "FP",
+                            "score": det.score,  # ADD
+                        })
+                        total_fp += 1
 
-            # FN: unmatched GT boxes
-            for i, gt_row in gt_rows.iterrows():
-                if gt_rows.index.get_loc(i) not in matched_gt:
-                    all_records.append({
-                        "sequence": seq_id,
-                        "frame": frame_id,
-                        "x1": np.nan,
-                        "y1": np.nan,
-                        "x2": np.nan,
-                        "y2": np.nan,
-                        "action": gt_row["action"],
-                        "social_activity": gt_row["social_activity"],
-                        "track_id": gt_row["track_id"],
-                        "group_id": gt_row["group_id"],
-                        "group_activity": gt_row["group_activity"],
-                        "detection_type": "FN"
-                    })
-                    total_fn += 1
+                # FN: unmatched GT boxes
+                for i, gt_row in gt_rows.iterrows():
+                    if gt_rows.index.get_loc(i) not in matched_gt:
+                        all_records.append({
+                            "sequence": seq_id,
+                            "frame": frame_id,
+                            "x1": np.nan,
+                            "y1": np.nan,
+                            "x2": np.nan,
+                            "y2": np.nan,
+                            "action": gt_row["action"],
+                            "social_activity": gt_row["social_activity"],
+                            "track_id": gt_row["track_id"],
+                            "group_id": gt_row["group_id"],
+                            "group_activity": gt_row["group_activity"],
+                            "detection_type": "FN",
+                            "score": np.nan,  # ADD — no detection, no score
+                        })
+                        total_fn += 1
 
     order = sorted(range(len(all_scores)), key=lambda i: -all_scores[i])
     total_gt = total_tp + total_fn

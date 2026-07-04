@@ -124,11 +124,12 @@ def collate_fn(batch):
         "batch_boxes_list":            [b["annotations"]["boxes"] for b in batch],
         "batch_actions_list":          [b["annotations"]["person_actions"] for b in batch],
         "batch_group_activities_list": [b["annotations"]["group_activity"] for b in batch],
+        "batch_scores_list":           [b["annotations"]["scores"] for b in batch],  # ADD
     }
-    # CAD-only fields
     if conf.DATASET == "CAD":
         base["batch_group_ids_list"] = [b["annotations"]["group_ids"] for b in batch]
     return base
+
 
 
 def get_label_distribution(dataset, indices, label_col):
@@ -357,14 +358,6 @@ def summarize_sample_times(sample_times):
     }
 
 def _compute_map(det_records, fn_gt_labels, num_classes):
-    """
-    det_records : list of {pred_class, gt_class_or_none, is_fp_box}
-                  is_fp_box=False means BB matched GT (TP box), True means BB-FP.
-    fn_gt_labels: flat list of GT action labels for BB-level FN boxes (NaN coords).
-    num_classes : int
-    Returns: dict {class_id: AP, "mAP": float}
-    """
-    # Total GT per class = TP boxes (one real GT behind them) + FN boxes
     gt_count = {c: 0 for c in range(num_classes)}
     for r in det_records:
         if not r["is_fp_box"] and r["gt_class"] is not None:
@@ -377,13 +370,14 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
         total_gt = gt_count.get(c, 0)
         if total_gt == 0:
             continue
+
+        class_dets = [r for r in det_records if r["pred_class"] == c]
+        class_dets.sort(key=lambda r: r["score"], reverse=True)  # ADD — this is the fix
+
         tp_cum = fp_cum = 0
         precisions, recalls = [], []
 
-        for r in det_records:
-            if r["pred_class"] != c:
-                continue
-            # TP: BB matched (is_fp_box=False) AND classifier predicted correct class
+        for r in class_dets:  # CHANGED: iterate sorted class_dets, not det_records
             if not r["is_fp_box"] and r["gt_class"] == c:
                 tp_cum += 1
             else:
@@ -391,15 +385,15 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
             precisions.append(tp_cum / (tp_cum + fp_cum))
             recalls.append(tp_cum / total_gt)
 
-        # 11-point interpolated AP
         ap = sum(
-            max((p for p, r in zip(precisions, recalls) if r >= t), default=0.0)
+            max((p for p, rec in zip(precisions, recalls) if rec >= t), default=0.0)
             for t in [i / 10 for i in range(11)]
         ) / 11
         ap_per_class[c] = ap
 
     map_val = float(np.mean(list(ap_per_class.values()))) if ap_per_class else 0.0
     return {**ap_per_class, "mAP": map_val}
+
 
 
 def run_eval(loader, split_name, epoch_label):
@@ -423,6 +417,7 @@ def run_eval(loader, split_name, epoch_label):
             frames = batch["frames"].to(device)
             boxes = [b.to(device) for b in batch["batch_boxes_list"]]
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
+            det_scores = torch.cat([s.to(device) for s in batch["batch_scores_list"]], 0)
             group_labels_list = []
             for g in batch["batch_group_activities_list"]:
                 # Filter out invalid placeholder labels (like <= 0 before shift, or <= -1)
@@ -495,14 +490,15 @@ def run_eval(loader, split_name, epoch_label):
             if conf.BOUNDING_BOXES == "detected":
                 preds_np = person_preds.cpu().numpy()
                 gt_np = person_labels.cpu().numpy()
+                scores_np = det_scores.cpu().numpy()  # ADD
 
                 for i in range(len(preds_np)):
-                    # FP-box: label is negative (typically -2 after offset)
                     is_fp_box = (gt_np[i] < 0)
                     det_records.append({
                         "pred_class": int(preds_np[i]),
                         "gt_class": int(gt_np[i]) if not is_fp_box else None,
                         "is_fp_box": is_fp_box,
+                        "score": float(scores_np[i]),  # ADD
                     })
 
                 for ann in batch["annotations"]:
