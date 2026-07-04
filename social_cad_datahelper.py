@@ -246,30 +246,30 @@ class SocialCADDataHelper:
         #    AND remove all rows with the same (sequence, frame)
         # -------------------------------------------------------
         # this should be commented for detection
-        # na_mask = df["action"] == 1
-        # if na_mask.any():
-        #     bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
-        #     bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
-        #
-        #     full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
-        #     keep_mask = ~full_index.isin(bad_frame_index)
-        #     df = df.loc[keep_mask].reset_index(drop=True)
+        na_mask = df["action"] == 1
+        if na_mask.any():
+            bad_frames = df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
+            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+
+            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+            keep_mask = ~full_index.isin(bad_frame_index)
+            df = df.loc[keep_mask].reset_index(drop=True)
 
         # -------------------------------------------------------
         # 3) Remove ANY frame that contains negative coords
         #    same logic: drop entire (sequence, frame)
         # -------------------------------------------------------
         # this should be commented for detection
-        # coord_cols = ["x1", "y1", "x2", "y2"]
-        # neg_mask = (df[coord_cols] < 0).any(axis=1)
-        #
-        # if neg_mask.any():
-        #     bad_frames = df.loc[neg_mask, ["sequence", "frame"]].drop_duplicates()
-        #     bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
-        #
-        #     full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
-        #     keep_mask = ~full_index.isin(bad_frame_index)
-        #     df = df.loc[keep_mask].reset_index(drop=True)
+        coord_cols = ["x1", "y1", "x2", "y2"]
+        neg_mask = (df[coord_cols] < 0).any(axis=1)
+
+        if neg_mask.any():
+            bad_frames = df.loc[neg_mask, ["sequence", "frame"]].drop_duplicates()
+            bad_frame_index = pd.MultiIndex.from_frame(bad_frames)
+
+            full_index = pd.MultiIndex.from_arrays([df["sequence"], df["frame"]])
+            keep_mask = ~full_index.isin(bad_frame_index)
+            df = df.loc[keep_mask].reset_index(drop=True)
 
         # -------------------------------------------------------
         # 4) Now shift action labels:
