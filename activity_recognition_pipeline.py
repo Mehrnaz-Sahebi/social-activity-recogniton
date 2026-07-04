@@ -409,23 +409,25 @@ def run_eval(loader, split_name, epoch_label):
     group_correct = group_total = 0
     group_loss_sum = 0.0
     all_person_preds, all_person_labels = [], []
-    all_group_preds,  all_group_labels  = [], []
+    all_group_preds, all_group_labels = [], []
 
     # For mAP when using detected BBs
-    det_records   = []   # one entry per box that went through the model (TP-box or FP-box)
-    fn_gt_labels  = []   # GT labels of BB-FN boxes (NaN coords, never cropped)
+    det_records = []  # one entry per box that went through the model (TP-box or FP-box)
+    fn_gt_labels = []  # GT labels of BB-FN boxes (NaN coords, never cropped)
     eval_sample_times = []
 
     with torch.no_grad():
         for batch in loader:
             batch_start_time = time.perf_counter()
 
-            frames        = batch["frames"].to(device)
-            boxes         = [b.to(device) for b in batch["batch_boxes_list"]]
+            frames = batch["frames"].to(device)
+            boxes = [b.to(device) for b in batch["batch_boxes_list"]]
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
-            group_labels  = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
-            group_ids     = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0) if conf.DATASET == "CAD" else None
+            group_labels = torch.stack([g[0].to(device) for g in batch["batch_group_activities_list"]]) - 1
+            group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]],
+                                  0) if conf.DATASET == "CAD" else None
 
+            # Get raw predictions
             person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
 
             if device.type == "cuda":
@@ -436,42 +438,51 @@ def run_eval(loader, split_name, epoch_label):
             sample_time = batch_elapsed / batch_size
             eval_sample_times.extend([sample_time] * batch_size)
 
-            person_loss_sum += person_criterion(person_logits, person_labels).item()
-            person_preds     = person_logits.argmax(dim=1)
-            person_correct  += (person_preds == person_labels).sum().item()
-            person_total    += person_labels.size(0)
+            # ─── FIX: Filter out invalid labels (e.g. -2 or negative values) for Loss/Accuracy ───
+            valid_mask = person_labels >= 0
+
+            if valid_mask.any():
+                valid_person_logits = person_logits[valid_mask]
+                valid_person_labels = person_labels[valid_mask]
+
+                # Calculate loss only on valid GT matches
+                person_loss_sum += person_criterion(valid_person_logits, valid_person_labels).item()
+
+                person_preds = person_logits.argmax(dim=1)
+                valid_person_preds = person_preds[valid_mask]
+
+                person_correct += (valid_person_preds == valid_person_labels).sum().item()
+                person_total += valid_person_labels.size(0)
+            else:
+                # If a batch somehow contains only background/FP detections
+                person_preds = person_logits.argmax(dim=1)
+
             all_person_preds.append(person_preds.cpu().numpy())
             all_person_labels.append(person_labels.cpu().numpy())
 
+            # Group metrics calculation remains unchanged
             group_loss_sum += group_criterion(group_logits, group_labels).item()
-            group_preds     = group_logits.argmax(dim=1)
-            group_correct  += (group_preds == group_labels).sum().item()
-            group_total    += group_labels.size(0)
+            group_preds = group_logits.argmax(dim=1)
+            group_correct += (group_preds == group_labels).sum().item()
+            group_total += group_labels.size(0)
             all_group_preds.append(group_preds.cpu().numpy())
             all_group_labels.append(group_labels.cpu().numpy())
 
             # ── mAP bookkeeping (detected BBs only) ──────────────────
             if conf.BOUNDING_BOXES == "detected":
                 preds_np = person_preds.cpu().numpy()
-                gt_np    = person_labels.cpu().numpy()
+                gt_np = person_labels.cpu().numpy()
 
                 for i in range(len(preds_np)):
-                    # FP-box: label is -1 - 1 = -2 after the -1 offset above
-                    # TP-box: label is valid (0..N-1)
-                    is_fp_box = (gt_np[i] == -2)
+                    # FP-box: label is negative (typically -2 after offset)
+                    is_fp_box = (gt_np[i] < 0)
                     det_records.append({
                         "pred_class": int(preds_np[i]),
-                        "gt_class":   int(gt_np[i]) if not is_fp_box else None,
-                        "is_fp_box":  is_fp_box,
+                        "gt_class": int(gt_np[i]) if not is_fp_box else None,
+                        "is_fp_box": is_fp_box,
                     })
 
-                # FN boxes have NaN coords → dataset skips them, but annotations still has their labels.
-                # We need to extract those separately. The dataset must expose them.
-                # For now, assume batch["annotations"] list exposes all rows including FN.
                 for ann in batch["annotations"]:
-                    # ann is a dict with keys: boxes, person_actions, group_activity, (group_ids for CAD)
-                    # The dataset must include a field like "all_person_actions" or we reconstruct from the raw rows.
-                    # Simplest: dataset exposes "fn_action_labels" = list of action labels for NaN-box rows in this clip.
                     if "fn_action_labels" in ann:
                         fn_gt_labels.extend([int(l) - 1 for l in ann["fn_action_labels"]])
 
@@ -485,9 +496,12 @@ def run_eval(loader, split_name, epoch_label):
 
     time_stats = summarize_sample_times(eval_sample_times)
 
+    # Avoid division by zero if person_total ended up 0 (e.g. no valid ground-truth boxes in the validation set)
+    person_acc_val = person_correct / person_total if person_total > 0 else 0.0
+
     results = {
         f"{split_name}_person_loss": person_loss_sum / len(loader),
-        f"{split_name}_person_acc": person_correct / person_total,
+        f"{split_name}_person_acc": person_acc_val,
         f"{split_name}_group_loss": group_loss_sum / len(loader),
         f"{split_name}_group_acc": group_correct / group_total,
         f"{split_name}_sample_time_total_sec": time_stats["total_time_sec"],
@@ -506,7 +520,6 @@ def run_eval(loader, split_name, epoch_label):
         }
 
     return results
-
 
 
 # ============================================================
