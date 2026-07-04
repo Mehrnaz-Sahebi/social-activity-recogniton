@@ -1,3 +1,4 @@
+import pandas as pd
 import torch
 from torch.utils.data import Dataset
 import cv2
@@ -50,11 +51,16 @@ class VolleyballDataset(Dataset):
             (self.ann.frame == frame)
             ]
 
+        valid_mask = ~pd.isna(ann['x1'])
+        valid_ann = ann[valid_mask]
+        fn_ann = ann[~valid_mask]
+
         ann_dict = {
             "frame_id": frame,
-            "boxes": torch.tensor(ann[['x1', 'y1', 'x2', 'y2']].values, dtype=torch.float32),
-            "person_actions": torch.tensor(ann['action'].values, dtype=torch.int64),
-            "group_activity": torch.tensor(ann['group_activity'].values, dtype=torch.int64),
+            "boxes": torch.tensor(valid_ann[['x1', 'y1', 'x2', 'y2']].values, dtype=torch.float32),
+            "person_actions": torch.tensor(valid_ann['action'].values, dtype=torch.int64),
+            "group_activity": torch.tensor(valid_ann['group_activity'].values, dtype=torch.int64),
+            "fn_action_labels": fn_ann['action'].tolist(),  # FN labels for mAP denominator
         }
 
         frames = torch.stack(frames)  # [T, 3, H, W]

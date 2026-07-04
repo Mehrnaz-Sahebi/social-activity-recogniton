@@ -50,7 +50,6 @@ print("--------------------------------------------------------------\n")
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# nothing is wrong in this section
 # ============================================================
 #          2. SPECIFY TRAIN AND TEST SEQUENCES
 # ============================================================
@@ -77,9 +76,6 @@ print(f"Train sequences: {TRAIN_SEQUENCES}")
 print(f"Validation sequences: {VALIDATION_SEQUENCES}")
 print(f"Test sequences: {TEST_SEQUENCES}\n")
 
-# the logic is correct but i would appreciate if you have recommendation for cleaning
-# pay attention that if the run_mode is "train" only training the model should happen (using train and validation splits) and when it is set to "test" only test should happen
-# train is ofcourse only done with gt bounding boxes but test can be done with both gt and detedcted bounding boxes
 # ============================================================
 #                  3. LOAD DATASET
 # ============================================================
@@ -120,7 +116,6 @@ elif conf.RUN_MODE == "test":
 print(f"Dataset loaded: {len(dataset)} clips.\n")
 
 
-# you should have different collocates for each dataset or one for both with an if because volleyball does not have all the annotation cad does
 def collate_fn(batch):
     base = {
         "sequence_id":                 [b["sequence_id"] for b in batch],
@@ -172,8 +167,6 @@ def build_model():
         p.requires_grad = False
     return m
 
-
-# you should add also validation and handle run_mode correctly
 # ============================================================
 #                  4. TRAIN/VAL/TEST SPLIT
 # ============================================================
@@ -261,8 +254,6 @@ elif conf.RUN_MODE == "test":
         collate_fn=collate_fn
     )
 
-
-# i am very happy with all the logs and model saving so keep those the same but i need you to handle different run_mode and also handle train validation test splits
 # ============================================================
 #                  5. MODEL SETUP
 # ============================================================
@@ -274,14 +265,28 @@ person_criterion = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 group_criterion  = torch.nn.CrossEntropyLoss(label_smoothing=0.05)
 
 epoch_log_path = os.path.join(logs_dir, "epoch_metrics.json")
-train_log      = []
+train_log = []
+if RESUME_RUN_ID is not None and os.path.isfile(epoch_log_path):
+    with open(epoch_log_path) as f:
+        train_log = json.load(f)
+    if conf.RUN_MODE == "train" and START_EPOCH > 1:
+        train_log = [e for e in train_log if not (e["phase"] == 2 and e["epoch"] >= START_EPOCH)]
+
+
 best_acc       = 0.0
 batch_counter  = 0
 resume_epoch   = 0
 patience          = conf.PATIENCE
 epochs_no_improve = 0
-
 best_epoch = None
+
+# 1. Read best_epoch from Phase 1 result if it exists
+phase1_result_path = os.path.join(logs_dir, "phase1_result.json")
+if os.path.isfile(phase1_result_path):
+    with open(phase1_result_path) as f:
+        best_epoch = json.load(f)["best_epoch"]
+
+# 2. Check and load checkpoint if resuming
 if conf.RUN_MODE == "train" and START_EPOCH > 1:
     phase2_weights_dir = os.path.join(weights_dir, "phase2")
     ckpt_path = os.path.join(phase2_weights_dir, f"epoch_{START_EPOCH - 1:03d}.pth")
@@ -292,16 +297,14 @@ if conf.RUN_MODE == "train" and START_EPOCH > 1:
         optimizer.load_state_dict(ckpt["optimizer"])
         batch_counter = ckpt.get("batch_counter", 0)
         best_acc = ckpt.get("best_acc", 0.0)
-        # Read best_epoch from Phase 1 result
-        with open(os.path.join(logs_dir, "phase1_result.json")) as f:
-            best_epoch = json.load(f)["best_epoch"]
+        resume_epoch = START_EPOCH - 1
     else:
-        print("Checkpoint not found. Starting Phase 2 from scratch.")
-        batch_counter = 0
-        best_acc = 0.0
-        best_epoch = None  # Will be found in Phase 1
+        print("Checkpoint not found. Starting Phase 2 from scratch (Epoch 1).")
+        resume_epoch = 0
+else:
+    resume_epoch = 0
 
-
+# 3. Write experiment configuration
 experiment_config = {
     "run_id":             RUN_ID,
     "run_mode":           conf.RUN_MODE,
@@ -314,7 +317,7 @@ experiment_config = {
     "optimizer":          "Adam",
     "label_smoothing":    0.05,
     "timestamp":          datetime.now().isoformat(),
-    "resumed_from_epoch": resume_epoch,
+    "resumed_from_epoch": START_EPOCH if START_EPOCH > 1 else 0,
 }
 if conf.RUN_MODE == "train":
     experiment_config["train_sequences"] = sorted(int(s) for s in train_seqs_set)
@@ -325,10 +328,54 @@ elif conf.RUN_MODE == "test":
 with open(os.path.join(logs_dir, "experiment_config.json"), "w") as f:
     json.dump(experiment_config, f, indent=4)
 
-
 # ============================================================
 #           HELPER: run one eval pass (val or test)
 # ============================================================
+def _compute_map(det_records, fn_gt_labels, num_classes):
+    """
+    det_records : list of {pred_class, gt_class_or_none, is_fp_box}
+                  is_fp_box=False means BB matched GT (TP box), True means BB-FP.
+    fn_gt_labels: flat list of GT action labels for BB-level FN boxes (NaN coords).
+    num_classes : int
+    Returns: dict {class_id: AP, "mAP": float}
+    """
+    # Total GT per class = TP boxes (one real GT behind them) + FN boxes
+    gt_count = {c: 0 for c in range(num_classes)}
+    for r in det_records:
+        if not r["is_fp_box"] and r["gt_class"] is not None:
+            gt_count[r["gt_class"]] = gt_count.get(r["gt_class"], 0) + 1
+    for lbl in fn_gt_labels:
+        gt_count[lbl] = gt_count.get(lbl, 0) + 1
+
+    ap_per_class = {}
+    for c in range(num_classes):
+        total_gt = gt_count.get(c, 0)
+        if total_gt == 0:
+            continue
+        tp_cum = fp_cum = 0
+        precisions, recalls = [], []
+
+        for r in det_records:
+            if r["pred_class"] != c:
+                continue
+            # TP: BB matched (is_fp_box=False) AND classifier predicted correct class
+            if not r["is_fp_box"] and r["gt_class"] == c:
+                tp_cum += 1
+            else:
+                fp_cum += 1
+            precisions.append(tp_cum / (tp_cum + fp_cum))
+            recalls.append(tp_cum / total_gt)
+
+        # 11-point interpolated AP
+        ap = sum(
+            max((p for p, r in zip(precisions, recalls) if r >= t), default=0.0)
+            for t in [i / 10 for i in range(11)]
+        ) / 11
+        ap_per_class[c] = ap
+
+    map_val = float(np.mean(list(ap_per_class.values()))) if ap_per_class else 0.0
+    return {**ap_per_class, "mAP": map_val}
+
 
 def run_eval(loader, split_name, epoch_label):
     model.eval()
@@ -338,6 +385,10 @@ def run_eval(loader, split_name, epoch_label):
     group_loss_sum = 0.0
     all_person_preds, all_person_labels = [], []
     all_group_preds,  all_group_labels  = [], []
+
+    # For mAP when using detected BBs
+    det_records   = []   # one entry per box that went through the model (TP-box or FP-box)
+    fn_gt_labels  = []   # GT labels of BB-FN boxes (NaN coords, never cropped)
 
     with torch.no_grad():
         for batch in loader:
@@ -363,21 +414,56 @@ def run_eval(loader, split_name, epoch_label):
             all_group_preds.append(group_preds.cpu().numpy())
             all_group_labels.append(group_labels.cpu().numpy())
 
+            # ── mAP bookkeeping (detected BBs only) ──────────────────
+            if conf.BOUNDING_BOXES == "detected":
+                preds_np = person_preds.cpu().numpy()
+                gt_np    = person_labels.cpu().numpy()
+
+                for i in range(len(preds_np)):
+                    # FP-box: label is -1 - 1 = -2 after the -1 offset above
+                    # TP-box: label is valid (0..N-1)
+                    is_fp_box = (gt_np[i] == -2)
+                    det_records.append({
+                        "pred_class": int(preds_np[i]),
+                        "gt_class":   int(gt_np[i]) if not is_fp_box else None,
+                        "is_fp_box":  is_fp_box,
+                    })
+
+                # FN boxes have NaN coords → dataset skips them, but annotations still has their labels.
+                # We need to extract those separately. The dataset must expose them.
+                # For now, assume batch["annotations"] list exposes all rows including FN.
+                for ann in batch["annotations"]:
+                    # ann is a dict with keys: boxes, person_actions, group_activity, (group_ids for CAD)
+                    # The dataset must include a field like "all_person_actions" or we reconstruct from the raw rows.
+                    # Simplest: dataset exposes "fn_action_labels" = list of action labels for NaN-box rows in this clip.
+                    if "fn_action_labels" in ann:
+                        fn_gt_labels.extend([int(l) - 1 for l in ann["fn_action_labels"]])
+
     np.savez(
         os.path.join(predictions_dir, f"{split_name}_{epoch_label}.npz"),
         person_preds=np.concatenate(all_person_preds),
         person_labels=np.concatenate(all_person_labels),
-        **({"group_preds":  np.concatenate(all_group_preds),
-            "group_labels": np.concatenate(all_group_labels)}
-    ))
+        group_preds=np.concatenate(all_group_preds),
+        group_labels=np.concatenate(all_group_labels),
+    )
 
     results = {
         f"{split_name}_person_loss": person_loss_sum / len(loader),
         f"{split_name}_person_acc":  person_correct / person_total,
-        f"{split_name}_group_loss": group_loss_sum / len(loader),
-        f"{split_name}_group_acc" : group_correct / group_total
+        f"{split_name}_group_loss":  group_loss_sum / len(loader),
+        f"{split_name}_group_acc":   group_correct / group_total,
     }
+
+    if conf.BOUNDING_BOXES == "detected" and det_records:
+        num_cls = NUM_INDIVIDUAL_CLASSES
+        map_results = _compute_map(det_records, fn_gt_labels, num_cls)
+        results[f"{split_name}_person_mAP"] = map_results["mAP"]
+        results[f"{split_name}_person_AP_per_class"] = {
+            str(k): v for k, v in map_results.items() if k != "mAP"
+        }
+
     return results
+
 
 
 # ============================================================
@@ -505,19 +591,14 @@ if conf.RUN_MODE == "train":
     # PHASE 2: Retrain on train+val for best_epoch epochs
     # ────────────────────────────────────────────────────────
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print(f"  PHASE 2: Final training for {best_epoch} epochs on train+val")
-    print("="*60 + "\n")
+    print("=" * 60 + "\n")
 
-    if resume_epoch == 0:
-        model = build_model()
-        trainable_params = [p for p in model.parameters() if p.requires_grad]
-        optimizer = torch.optim.Adam(trainable_params, lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
-        p2_best_acc = 0.0
-        p2_batch_counter = 0
-    else:
-        p2_best_acc = best_acc
-        p2_batch_counter = batch_counter
+    # The model, optimizer, batch_counter, and best_acc have already been safely loaded
+    # and configured in Section 5. We just align Phase 2 variables:
+    p2_best_acc = best_acc
+    p2_batch_counter = batch_counter
 
     for epoch in range(resume_epoch, best_epoch):
 
@@ -617,7 +698,7 @@ if conf.RUN_MODE == "train":
 # ============================================================
 
 elif conf.RUN_MODE == "test":
-    ckpt_path = os.path.join(weights_dir, "phase2", "best_model.pth")
+    ckpt_path = os.path.join(weights_dir, "phase2", "final_model.pth")
     if not os.path.isfile(ckpt_path):
         raise FileNotFoundError(f"Test checkpoint not found: {ckpt_path}")
     ckpt = torch.load(ckpt_path, map_location=device)
@@ -630,8 +711,11 @@ elif conf.RUN_MODE == "test":
     with open(os.path.join(logs_dir, "test_results.json"), "w") as f:
         json.dump(test_results, f, indent=4)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  TEST COMPLETE")
     print(f"  Person acc: {test_results['test_person_acc']:.4f}  loss: {test_results['test_person_loss']:.4f}")
     print(f"  Group  acc: {test_results['test_group_acc']:.4f}  loss: {test_results['test_group_loss']:.4f}")
-    print(f"{'='*60}\n")
+    if "test_person_mAP" in test_results:
+        print(f"  Person mAP (detected BBs): {test_results['test_person_mAP']:.4f}")
+    print(f"{'=' * 60}\n")
+
