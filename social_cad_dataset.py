@@ -69,7 +69,11 @@ class SocialCADDataset(Dataset):
             "track_ids": torch.tensor(valid_ann['track_id'].values, dtype=torch.int64),
             "group_ids": torch.tensor(valid_ann['group_id'].values, dtype=torch.int64),
             "group_activity": torch.tensor(valid_ann['group_activity'].values, dtype=torch.int64),
-            "scores": torch.tensor(valid_ann['score'].values, dtype=torch.float32),
+            "scores": torch.tensor(
+                valid_ann['score'].values if 'score' in valid_ann.columns
+                else np.ones(len(valid_ann)),
+                dtype=torch.float32
+            ),
             "fn_action_labels": fn_ann['action'].tolist(),  # FN labels for mAP denominator
         }
 

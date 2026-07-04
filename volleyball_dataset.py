@@ -60,6 +60,11 @@ class VolleyballDataset(Dataset):
             "boxes": torch.tensor(valid_ann[['x1', 'y1', 'x2', 'y2']].values, dtype=torch.float32),
             "person_actions": torch.tensor(valid_ann['action'].values, dtype=torch.int64),
             "group_activity": torch.tensor(valid_ann['group_activity'].values, dtype=torch.int64),
+            "scores": torch.tensor(
+                valid_ann['score'].values if 'score' in valid_ann.columns
+                else np.ones(len(valid_ann)),
+                dtype=torch.float32
+            ),
             "fn_action_labels": fn_ann['action'].tolist(),  # FN labels for mAP denominator
         }
 
