@@ -823,7 +823,7 @@ elif conf.RUN_MODE == "test":
 
     test_results = run_eval(test_loader, "test", "final")
 
-    with open(os.path.join(logs_dir, "test_results.json"), "w") as f:
+    with open(os.path.join(logs_dir, "test_results_" + conf.BOUNDING_BOXES + ".json"), "w") as f:
         json.dump(test_results, f, indent=4)
 
     print(f"\n{'=' * 60}")
