@@ -1,19 +1,19 @@
 # Choose Dataset
-# DATASET = "volleyball"
-DATASET = "CAD"
+DATASET = "volleyball"
+# DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-PLATFORM = "colab"
-# PLATFORM = "kaggle"
+# PLATFORM = "colab"
+PLATFORM = "kaggle"
 
 # Choose Running Mode
-# RUN_MODE = "train"
-RUN_MODE = "test"
+RUN_MODE = "train"
+# RUN_MODE = "test"
 
 # Choose what bounding boxes to use
-# BOUNDING_BOXES = "ground_truth"
-BOUNDING_BOXES = "detected"
+BOUNDING_BOXES = "ground_truth"
+# BOUNDING_BOXES = "detected"
 
 # CAD information
 CAD_NUM_SEQUENCES = 44
@@ -39,7 +39,7 @@ VOLLEYBALL_VALIDATION_SEQUENCES = [0, 2, 8, 12, 17, 19, 24, 26, 27, 28, 30, 33, 
 
 
 ## dataloader config
-BATCH_SIZE = 4
+BATCH_SIZE = 3
 SHUFFLE = True
 NUM_WORKERS = 4
 PIN_MEMORY = True
@@ -50,7 +50,7 @@ NUM_EPOCHS = 100
 MODEL_ARCHITECTURE = "base"
 # MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
-PERSON_LOSS_FACTOR = 10
+PERSON_LOSS_FACTOR = 8
 
 WEIGHT_DECAY = 1e-4
 LEARNING_RATE = 1e-5
@@ -67,6 +67,7 @@ N_FOLDS = 5
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-RESUME_RUN_ID = "2026-07-04_11-01-50"   # e.g. "2026-05-24_10-00-00"
+# RESUME_RUN_ID = "2026-07-04_11-01-50"   # e.g. "2026-05-24_10-00-00"
+RESUME_RUN_ID = None
 START_FOLD    = 1      # 1-based
 START_EPOCH   = 10      # 1-based, only used when resuming mid-fold
