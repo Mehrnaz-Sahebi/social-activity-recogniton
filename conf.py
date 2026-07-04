@@ -67,6 +67,6 @@ N_FOLDS = 5
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-RESUME_RUN_ID = None   # e.g. "2026-05-24_10-00-00"
+RESUME_RUN_ID = "2026-07-04_11-01-50"   # e.g. "2026-05-24_10-00-00"
 START_FOLD    = 1      # 1-based
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
