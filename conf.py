@@ -8,8 +8,8 @@ PLATFORM = "colab"
 # PLATFORM = "kaggle"
 
 # Choose Running Mode
-RUN_MODE = "train"
-# RUN_MODE = "test"
+# RUN_MODE = "train"
+RUN_MODE = "test"
 
 # Choose what bounding boxes to use
 BOUNDING_BOXES = "ground_truth"
