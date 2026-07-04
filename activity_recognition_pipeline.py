@@ -474,11 +474,20 @@ def run_eval(loader, split_name, epoch_label):
             all_person_preds.append(person_preds.cpu().numpy())
             all_person_labels.append(person_labels.cpu().numpy())
 
-            # Group metrics calculation remains unchanged
-            group_loss_sum += group_criterion(group_logits, group_labels).item()
+            # Group metrics: ignore clips whose group label is -1
             group_preds = group_logits.argmax(dim=1)
-            group_correct += (group_preds == group_labels).sum().item()
-            group_total += group_labels.size(0)
+
+            valid_group_mask = group_labels >= 0
+
+            if valid_group_mask.any():
+                valid_group_logits = group_logits[valid_group_mask]
+                valid_group_labels = group_labels[valid_group_mask]
+                valid_group_preds = group_preds[valid_group_mask]
+
+                group_loss_sum += group_criterion(valid_group_logits, valid_group_labels).item()
+                group_correct += (valid_group_preds == valid_group_labels).sum().item()
+                group_total += valid_group_labels.size(0)
+
             all_group_preds.append(group_preds.cpu().numpy())
             all_group_labels.append(group_labels.cpu().numpy())
 
@@ -517,7 +526,7 @@ def run_eval(loader, split_name, epoch_label):
         f"{split_name}_person_loss": person_loss_sum / len(loader),
         f"{split_name}_person_acc": person_acc_val,
         f"{split_name}_group_loss": group_loss_sum / len(loader),
-        f"{split_name}_group_acc": group_correct / group_total,
+        f"{split_name}_group_acc": group_correct / group_total if group_total > 0 else 0.0,
         f"{split_name}_sample_time_total_sec": time_stats["total_time_sec"],
         f"{split_name}_sample_time_total_min": time_stats["total_time_min"],
         f"{split_name}_sample_time_mean_sec": time_stats["mean_sample_time_sec"],
