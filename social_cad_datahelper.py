@@ -168,7 +168,7 @@ class SocialCADDataHelper:
         seq_dir = os.path.join(self.sequences_dir, f"seq{seq_id:02d}")
         clip_center_path = os.path.join(seq_dir, f"frame{frame_num:04d}.jpg")
 
-        for i in range(-7, 9):
+        for i in range(-8, 9):
             frame_path = os.path.join(seq_dir, f"frame{frame_num+i:04d}.jpg")
             if os.path.exists(frame_path):
                 frames_paths.append(frame_path)

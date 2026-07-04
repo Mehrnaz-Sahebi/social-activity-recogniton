@@ -13,7 +13,7 @@ from social_cad_datahelper import SocialCADDataHelper
 class SocialCADDataset(Dataset):
     def __init__(self,
                  reader: SocialCADDataHelper,
-                 num_frames: int = 16,
+                 num_frames: int = 17,
                  transform=None):
         self.reader = reader
         self.num_frames = num_frames
