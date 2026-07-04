@@ -628,14 +628,26 @@ if conf.RUN_MODE == "train":
     # PHASE 2: Retrain on train+val for best_epoch epochs
     # ────────────────────────────────────────────────────────
 
+    # ────────────────────────────────────────────────────────
+    # PHASE 2: Retrain on train+val for best_epoch epochs
+    # ────────────────────────────────────────────────────────
+
     print("\n" + "=" * 60)
     print(f"  PHASE 2: Final training for {best_epoch} epochs on train+val")
     print("=" * 60 + "\n")
 
-    # The model, optimizer, batch_counter, and best_acc have already been safely loaded
-    # and configured in Section 5. We just align Phase 2 variables:
-    p2_best_acc = best_acc
-    p2_batch_counter = batch_counter
+    # --- FIX: Re-initialize model and optimizer if NOT resuming an existing Phase 2 checkpoint ---
+    if resume_epoch == 0:
+        print("Re-initializing model and optimizer to train from scratch for Phase 2...")
+        model = build_model()  # Resets weights
+        trainable_params = [p for p in model.parameters() if p.requires_grad]
+        optimizer = torch.optim.Adam(trainable_params, lr=conf.LEARNING_RATE, weight_decay=conf.WEIGHT_DECAY)
+        p2_best_acc = 0.0
+        p2_batch_counter = 0
+    else:
+        # Loaded from checkpoint in Section 5
+        p2_best_acc = best_acc
+        p2_batch_counter = batch_counter
 
     for epoch in range(resume_epoch, best_epoch):
 
