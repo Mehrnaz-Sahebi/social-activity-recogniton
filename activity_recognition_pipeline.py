@@ -2,7 +2,7 @@ import os
 import json
 from datetime import datetime
 from collections import Counter
-
+import time
 import torch
 from torchreid.reid.data.datasets import dataset
 from tqdm import tqdm
@@ -331,6 +331,25 @@ with open(os.path.join(logs_dir, "experiment_config.json"), "w") as f:
 # ============================================================
 #           HELPER: run one eval pass (val or test)
 # ============================================================
+def summarize_sample_times(sample_times):
+    if len(sample_times) == 0:
+        return {
+            "total_time_sec": 0.0,
+            "total_time_min": 0.0,
+            "mean_sample_time_sec": 0.0,
+            "min_sample_time_sec": 0.0,
+            "max_sample_time_sec": 0.0,
+        }
+
+    total_time_sec = float(sum(sample_times))
+    return {
+        "total_time_sec": total_time_sec,
+        "total_time_min": total_time_sec / 60.0,
+        "mean_sample_time_sec": float(np.mean(sample_times)),
+        "min_sample_time_sec": float(np.min(sample_times)),
+        "max_sample_time_sec": float(np.max(sample_times)),
+    }
+
 def _compute_map(det_records, fn_gt_labels, num_classes):
     """
     det_records : list of {pred_class, gt_class_or_none, is_fp_box}
@@ -389,9 +408,12 @@ def run_eval(loader, split_name, epoch_label):
     # For mAP when using detected BBs
     det_records   = []   # one entry per box that went through the model (TP-box or FP-box)
     fn_gt_labels  = []   # GT labels of BB-FN boxes (NaN coords, never cropped)
+    eval_sample_times = []
 
     with torch.no_grad():
         for batch in loader:
+            batch_start_time = time.perf_counter()
+
             frames        = batch["frames"].to(device)
             boxes         = [b.to(device) for b in batch["batch_boxes_list"]]
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
@@ -399,6 +421,14 @@ def run_eval(loader, split_name, epoch_label):
             group_ids     = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]], 0) if conf.DATASET == "CAD" else None
 
             person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
+
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+
+            batch_elapsed = time.perf_counter() - batch_start_time
+            batch_size = frames.size(0)
+            sample_time = batch_elapsed / batch_size
+            eval_sample_times.extend([sample_time] * batch_size)
 
             person_loss_sum += person_criterion(person_logits, person_labels).item()
             person_preds     = person_logits.argmax(dim=1)
@@ -447,11 +477,18 @@ def run_eval(loader, split_name, epoch_label):
         group_labels=np.concatenate(all_group_labels),
     )
 
+    time_stats = summarize_sample_times(eval_sample_times)
+
     results = {
         f"{split_name}_person_loss": person_loss_sum / len(loader),
-        f"{split_name}_person_acc":  person_correct / person_total,
-        f"{split_name}_group_loss":  group_loss_sum / len(loader),
-        f"{split_name}_group_acc":   group_correct / group_total,
+        f"{split_name}_person_acc": person_correct / person_total,
+        f"{split_name}_group_loss": group_loss_sum / len(loader),
+        f"{split_name}_group_acc": group_correct / group_total,
+        f"{split_name}_sample_time_total_sec": time_stats["total_time_sec"],
+        f"{split_name}_sample_time_total_min": time_stats["total_time_min"],
+        f"{split_name}_sample_time_mean_sec": time_stats["mean_sample_time_sec"],
+        f"{split_name}_sample_time_min_sec": time_stats["min_sample_time_sec"],
+        f"{split_name}_sample_time_max_sec": time_stats["max_sample_time_sec"],
     }
 
     if conf.BOUNDING_BOXES == "detected" and det_records:
@@ -608,9 +645,11 @@ if conf.RUN_MODE == "train":
         train_person_loss_sum = 0.0
         train_group_correct = train_group_total = 0
         train_group_loss_sum = 0.0
+        train_sample_times = []
 
         for batch in tqdm(combined_loader, desc=f"[P2] Epoch {epoch+1}"):
             p2_batch_counter += 1
+            batch_start_time = time.perf_counter()
 
             frames = batch["frames"].to(device)
             boxes = [b.to(device) for b in batch["batch_boxes_list"]]
@@ -629,6 +668,14 @@ if conf.RUN_MODE == "train":
             loss.backward()
             optimizer.step()
 
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+
+            batch_elapsed = time.perf_counter() - batch_start_time
+            batch_size = frames.size(0)
+            sample_time = batch_elapsed / batch_size
+            train_sample_times.extend([sample_time] * batch_size)
+
             person_preds = person_logits.argmax(dim=1)
             train_person_correct += (person_preds == person_labels).sum().item()
             train_person_total += person_labels.size(0)
@@ -643,13 +690,20 @@ if conf.RUN_MODE == "train":
         train_person_loss = train_person_loss_sum / len(combined_loader)
         train_group_acc = train_group_correct / train_group_total
         train_group_loss = train_group_loss_sum / len(combined_loader)
+        train_time_stats = summarize_sample_times(train_sample_times)
 
         epoch_entry = {
             "phase": 2,
             "epoch": epoch + 1,
             "train_person_loss": train_person_loss,
             "train_person_acc": train_person_acc,
+            "train_sample_time_total_sec": train_time_stats["total_time_sec"],
+            "train_sample_time_total_min": train_time_stats["total_time_min"],
+            "train_sample_time_mean_sec": train_time_stats["mean_sample_time_sec"],
+            "train_sample_time_min_sec": train_time_stats["min_sample_time_sec"],
+            "train_sample_time_max_sec": train_time_stats["max_sample_time_sec"],
         }
+
         epoch_entry.update({
             "train_group_loss": train_group_loss,
             "train_group_acc": train_group_acc,
@@ -675,6 +729,13 @@ if conf.RUN_MODE == "train":
         print(f"\n[P2] Epoch {epoch+1}/{best_epoch}")
         print(f"  Person  Train: loss={train_person_loss:.4f}  acc={train_person_acc:.4f}")
         print(f"  Group   Train: loss={train_group_loss:.4f}  acc={train_group_acc:.4f}")
+        print(
+            f"  Time/sample Train: "
+            f"min={train_time_stats['min_sample_time_sec']:.6f}s  "
+            f"mean={train_time_stats['mean_sample_time_sec']:.6f}s  "
+            f"max={train_time_stats['max_sample_time_sec']:.6f}s  "
+            f"total={train_time_stats['total_time_min']:.3f} min"
+        )
         print("--------------------------------------------------------------")
 
     # Save final Phase 2 model
@@ -715,7 +776,15 @@ elif conf.RUN_MODE == "test":
     print(f"  TEST COMPLETE")
     print(f"  Person acc: {test_results['test_person_acc']:.4f}  loss: {test_results['test_person_loss']:.4f}")
     print(f"  Group  acc: {test_results['test_group_acc']:.4f}  loss: {test_results['test_group_loss']:.4f}")
+    print(
+        f"  Time/sample Test: "
+        f"min={test_results['test_sample_time_min_sec']:.6f}s  "
+        f"mean={test_results['test_sample_time_mean_sec']:.6f}s  "
+        f"max={test_results['test_sample_time_max_sec']:.6f}s  "
+        f"total={test_results['test_sample_time_total_min']:.3f} min"
+    )
     if "test_person_mAP" in test_results:
         print(f"  Person mAP (detected BBs): {test_results['test_person_mAP']:.4f}")
     print(f"{'=' * 60}\n")
+
 
