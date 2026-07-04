@@ -75,7 +75,13 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                     if iou > best_iou:
                         best_iou, best_idx = iou, i
 
-                if best_iou >= iou_thresh and best_idx != -1:
+                is_tp = best_iou >= iou_thresh and best_idx != -1
+
+                # record score + tp/fp flag for PR curve (score not saved to CSV)
+                all_scores.append(det.score)
+                all_tp_flags.append(1 if is_tp else 0)
+
+                if is_tp:
                     # TP: use GT metadata + detection coordinates
                     matched_gt.add(best_idx)
                     gt_row = gt_rows.iloc[best_idx]
@@ -222,6 +228,7 @@ def main():
                         "y2":               (y2 / img_h) * 100,
                         "img_width":        img_w,
                         "img_height":       img_h,
+                        "score":            float(box.conf.item()),
                     })
 
     if not records:
@@ -252,4 +259,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
