@@ -10,7 +10,7 @@ from volleyball_datahepler import VolleyballDataHelper
 
 class VolleyballDataset(Dataset):
 
-    def __init__(self, reader: VolleyballDataHelper, num_frames=41, transform=None):
+    def __init__(self, reader: VolleyballDataHelper, num_frames=17, transform=None):
         self.reader = reader
         self.num_frames = num_frames
         self.transform = transform

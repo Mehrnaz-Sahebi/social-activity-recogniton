@@ -1,11 +1,11 @@
 # Choose Dataset
-# DATASET = "volleyball"
-DATASET = "CAD"
+DATASET = "volleyball"
+# DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-PLATFORM = "colab"
-# PLATFORM = "kaggle"
+# PLATFORM = "colab"
+PLATFORM = "kaggle"
 
 # Choose Running Mode
 RUN_MODE = "train"
@@ -21,11 +21,11 @@ CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
 CAD_NUM_GROUP_ACTIVITY_CLASSES = 5
 CAD_NUM_SOCIAL_ACTIVITY_CLASSES = 5
 CAD_NUM_FRAMES_PER_CLIP = 17
-CAD_TEST_SEQUENCES = [11, 15, 16, 21, 25, 28, 29, 32, 33, 34, 35, 36, 44]
-CAD_TRAIN_SEQUENCES = [1, 2, 3, 4, 6, 7, 8, 9, 10,
-12, 14, 17, 18, 20,
-22, 23, 26, 27, 30, 31,
-37, 39, 41, 42]
+CAD_TEST_SEQUENCES = [5,6,7,8,9,10,11,15,16,25,28,29]
+CAD_TRAIN_SEQUENCES = [1, 2, 3, 4,
+12, 13, 14, 17, 18, 19, 20,
+21, 22, 23, 24, 26, 27, 30, 31, 32, 33, 34, 35, 36,
+37, 38, 39, 40, 41, 42]
 CAD_VALIDATION_SEQUENCES = [5, 13, 19, 24, 38, 40, 43]
 
 # Volleyball Dataset information
@@ -39,7 +39,7 @@ VOLLEYBALL_VALIDATION_SEQUENCES = [0, 2, 8, 12, 17, 19, 24, 26, 27, 28, 30, 33, 
 
 
 ## dataloader config
-BATCH_SIZE = 4
+BATCH_SIZE = 3
 SHUFFLE = True
 NUM_WORKERS = 4
 PIN_MEMORY = True
@@ -47,13 +47,13 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "base"
-MODEL_ARCHITECTURE = "with_self_attention"
+MODEL_ARCHITECTURE = "base"
+# MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
-PERSON_LOSS_FACTOR = 10
+PERSON_LOSS_FACTOR = 8
 
 WEIGHT_DECAY = 1e-4
-LEARNING_RATE = 1e-5
+LEARNING_RATE = 5e-5
 PATIENCE = 5
 DROPOUT = 0.5
 NUM_SELF_ATTENTION_HEADS = 4

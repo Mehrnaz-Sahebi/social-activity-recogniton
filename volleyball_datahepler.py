@@ -132,12 +132,12 @@ class VolleyballDataHelper:
 
     def get_frames_paths_for_clip(self, sequence_id, frame_id):
         frame_dir = os.path.join(self.sequences_dir, str(sequence_id), str(frame_id))
-        frame_files = sorted(
-            [os.path.join(frame_dir, f) for f in os.listdir(frame_dir) if f.endswith(".jpg")]
-        )
-
-        if len(frame_files) != 41:
-            logging.warning(f"Expected 41 frames in {frame_dir}, found {len(frame_files)}")
+        frames_paths = []
+        for i in range(-8, 9):
+            frame_path = os.path.join(frame_dir, f"{int(frame_id)+i:04d}.jpg")
+            if os.path.exists(frame_path):
+                frames_paths.append(frame_path)
+        frame_files = sorted(frames_paths)
 
         return frame_files
 
