@@ -1,15 +1,15 @@
 # Choose Dataset
-# DATASET = "volleyball"
-DATASET = "CAD"
+DATASET = "volleyball"
+# DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-PLATFORM = "colab"
-# PLATFORM = "kaggle"
+# PLATFORM = "colab"
+PLATFORM = "kaggle"
 
 # Choose Running Mode
-RUN_MODE = "train"
-# RUN_MODE = "test"
+# RUN_MODE = "train"
+RUN_MODE = "test"
 
 # Choose what bounding boxes to use
 BOUNDING_BOXES = "ground_truth"
@@ -46,9 +46,9 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "base"
+MODEL_ARCHITECTURE = "base"
 # MODEL_ARCHITECTURE = "with_self_attention"
-MODEL_ARCHITECTURE = "with_gat"
+# MODEL_ARCHITECTURE = "with_gat"
 
 WEIGHT_DECAY = 1e-4
 if DATASET == "volleyball":
@@ -75,6 +75,6 @@ N_FOLDS = 5
 # START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
 # RESUME_RUN_ID = "2026-07-04_11-01-50"   # e.g. "2026-05-24_10-00-00"
-RESUME_RUN_ID = None
+RESUME_RUN_ID = "2026-07-05_10-23-26"
 START_FOLD    = 1      # 1-based
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
