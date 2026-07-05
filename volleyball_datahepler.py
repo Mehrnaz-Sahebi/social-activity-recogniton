@@ -134,7 +134,7 @@ class VolleyballDataHelper:
         frame_dir = os.path.join(self.sequences_dir, str(sequence_id), str(frame_id))
         frames_paths = []
         for i in range(-8, 9):
-            frame_path = os.path.join(frame_dir, f"{int(frame_id)+i:04d}.jpg")
+            frame_path = os.path.join(frame_dir, f"{int(frame_id)+i}.jpg")
             if os.path.exists(frame_path):
                 frames_paths.append(frame_path)
         frame_files = sorted(frames_paths)
