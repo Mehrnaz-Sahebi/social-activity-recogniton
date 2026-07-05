@@ -59,7 +59,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         person_feats = self.person_fuse_norm(person_feats)
         # updating each person representation with gat
         if self.use_gat:
-            person_feats = self.group_gat(person_feats, batch_indices, group_ids)
+            person_feats = self.group_gat(person_feats, batch_indices)
         # max pooling all the representations in a clip
         pooled_person_feats = torch.zeros(x.size(0), person_feats.size(1), device=person_feats.device)
         for b in range(x.size(0)):

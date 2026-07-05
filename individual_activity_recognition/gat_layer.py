@@ -2,6 +2,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+import conf
+
 
 class GroupGATLayer(nn.Module):
     """
@@ -9,7 +11,7 @@ class GroupGATLayer(nn.Module):
     Uses the original GAT formulation: e_ij = LeakyReLU(a^T [W h_i || W h_j])
     Input/output: [N_total, feat_dim]
     """
-    def __init__(self, feat_dim=1024, num_heads=4, dropout=0.1, negative_slope=0.2):
+    def __init__(self, feat_dim=1024, num_heads=conf.NUM_GAT_HEADS, dropout=conf.DROPOUT, negative_slope=0.2):
         super().__init__()
         self.feat_dim = feat_dim
         self.num_heads = num_heads
