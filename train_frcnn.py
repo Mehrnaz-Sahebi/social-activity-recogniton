@@ -2,7 +2,6 @@ import os
 import time
 import torch
 from torch.utils.data import DataLoader
-import torchvision
 from torchvision.models.detection import (
     fasterrcnn_resnet50_fpn_v2,
     FasterRCNN_ResNet50_FPN_V2_Weights,
