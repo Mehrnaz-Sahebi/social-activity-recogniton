@@ -6,7 +6,7 @@ from individual_activity_recognition.I3D_feature_extractor import I3DFeatureExtr
 from individual_activity_recognition.individual_activity_classifier import PersonClassifier
 from individual_activity_recognition.person_level_feature_extractor import PersonFeatureExtractor
 from individual_activity_recognition.group_activity_classifier import GroupClassifier
-from individual_activity_recognition.group_attention import GroupGATLayer
+from individual_activity_recognition.gat_layer import GroupGATLayer
 
 
 class IndividualActivityRecognitionModel(nn.Module):
