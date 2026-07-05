@@ -8,8 +8,8 @@ DATASET = "volleyball"
 PLATFORM = "kaggle"
 
 # Choose Running Mode
-# RUN_MODE = "train"
-RUN_MODE = "test"
+RUN_MODE = "train"
+# RUN_MODE = "test"
 
 # Choose what bounding boxes to use
 BOUNDING_BOXES = "ground_truth"
@@ -25,8 +25,8 @@ CAD_TEST_SEQUENCES = [5,6,7,8,9,10,11,15,16,25,28,29]
 CAD_TRAIN_SEQUENCES = [1, 2, 3, 4,
 12, 13, 14, 17, 18, 19, 20,
 21, 22, 23, 24, 26, 27, 30, 31, 32, 33, 34, 35, 36,
-37, 38, 39, 40, 41, 42]
-CAD_VALIDATION_SEQUENCES = [5, 13, 19, 24, 38, 40, 43]
+37, 38, 39, 40, 41, 42, 43, 44]
+CAD_VALIDATION_SEQUENCES = []
 
 # Volleyball Dataset information
 VOLLEYBALL_NUM_SEQUENCES = 55
@@ -74,7 +74,6 @@ N_FOLDS = 5
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-# RESUME_RUN_ID = "2026-07-04_11-01-50"   # e.g. "2026-05-24_10-00-00"
-RESUME_RUN_ID = "2026-07-05_10-23-26"
+RESUME_RUN_ID = None
 START_FOLD    = 1      # 1-based
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold

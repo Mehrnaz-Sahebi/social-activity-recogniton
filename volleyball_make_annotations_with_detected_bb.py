@@ -86,7 +86,8 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "y2": det.y2,
                         "action": gt_row["action"],
                         "group_activity": gt_row["group_activity"],
-                        "detection_type": "TP"
+                        "detection_type": "TP",
+                        "score": det.confidence_score,  # ADD
                     })
                     total_tp += 1
                     all_scores.append(float(det.confidence_score))
@@ -102,7 +103,8 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "y2": det.y2,
                         "action": -1,
                         "group_activity": -1,
-                        "detection_type": "FP"
+                        "detection_type": "FP",
+                        "score": det.confidence_score,  # ADD
                     })
                     total_fp += 1
                     all_scores.append(float(det.confidence_score))
@@ -120,7 +122,8 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "y2": np.nan,
                         "action": gt_row["action"],
                         "group_activity": gt_row["group_activity"],
-                        "detection_type": "FN"
+                        "detection_type": "FN",
+                        "score": np.nan,
                     })
                     total_fn += 1
 
@@ -167,8 +170,15 @@ def main():
         reload=True,
     )
 
-    weights = FasterRCNN_ResNet50_FPN_V2_Weights.COCO_V1
-    model = fasterrcnn_resnet50_fpn_v2(weights=weights)
+    from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
+
+    NUM_CLASSES = 2  # background + person
+    CHECKPOINT_PATH = os.path.join(paths.DETECTION_RESULTS_DIR, "frcnn_finetuned.pth")
+
+    model = fasterrcnn_resnet50_fpn_v2(weights=None)
+    in_features = model.roi_heads.box_predictor.cls_score.in_features
+    model.roi_heads.box_predictor = FastRCNNPredictor(in_features, NUM_CLASSES)
+    model.load_state_dict(torch.load(CHECKPOINT_PATH, map_location="cuda"))
 
     model.roi_heads.score_thresh = CONF_THRESH
     model.roi_heads.nms_thresh = NMS_IOU
@@ -226,6 +236,7 @@ def main():
                     "y2": (y2 / img_h) * 100,
                     "img_width": img_w,
                     "img_height": img_h,
+                    "confidence_score": float(score),
                 })
 
     if not records:
