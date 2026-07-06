@@ -5,11 +5,11 @@ import time
 import numpy as np
 import pandas as pd
 import torch
-import torchvision
 from torchvision.models.detection import (
     fasterrcnn_resnet50_fpn_v2,
     FasterRCNN_ResNet50_FPN_V2_Weights,
 )
+import torchvision.transforms.functional as F
 from PIL import Image
 
 import conf
@@ -29,6 +29,9 @@ IOU_EVAL_THRESH      = 0.4
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
+
+def transform(img_pil):
+    return F.to_tensor(img_pil)  # PIL -> float tensor scaled to [0,1]; model handles normalization/resize internally
 
 def frame_id_from_path(img_path: str) -> int:
     return int(os.path.splitext(os.path.basename(img_path))[0])
@@ -188,7 +191,7 @@ def main():
     model.to(device_str)
     model.eval()
 
-    transform = weights.transforms()
+    # transform is defined at module level now; no `weights` object exists
 
     print(f"Device       : {device_str}")
     print(f"Model        : FasterRCNN-ResNet50-FPN-v2")
