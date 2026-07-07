@@ -150,12 +150,20 @@ if __name__ == "__main__":
 # print("\n=== DONE ===")
 import matplotlib.pyplot as plt
 
-# Data
-labels = ["Crossing", "Waiting", "Queueing", "Walking", "Talking"]
-counts = [2224, 2028, 3628, 2318, 1332]
+ACTION_LABELS = {
+    'waiting': 1, 'setting': 2, 'digging': 3, 'falling': 4,
+    'spiking': 5, 'blocking': 6, 'jumping': 7, 'moving': 8, 'standing': 9
+}
+ACTIVITY_LABELS = {
+    'r_set': 1, 'r_spike': 2, 'r_pass': 3, 'r-pass': 3,
+    'r_winpoint': 4, 'l_winpoint': 5, 'l_pass': 6, 'l-pass': 6,
+    'l_spike': 7, 'l-spike': 7, 'l_set': 8
+}
+labels = ["Right Set" , "Right Spike", "Right Pass", "Right Win-Point", "Left Win-Point", "Left Pass", "Left Spike", "Left Set"]
+counts = [644, 623, 801, 295, 367, 826, 642, 632]
 
 # Colors
-colors = ["blue", "green", "orange", "purple", "cyan"]
+colors = [ "red" ,"blue", "green", "orange", "purple", "cyan", "yellow", "pink"]
 
 # Plot
 plt.figure(figsize=(10, 6))
@@ -165,7 +173,7 @@ bars = plt.bar(labels, counts, color=colors, edgecolor="black")
 for bar, count in zip(bars, counts):
     plt.text(
         bar.get_x() + bar.get_width() / 2,
-        bar.get_height() + 50,
+        bar.get_height() + 10,
         str(count),
         ha="center",
         va="bottom",
@@ -175,9 +183,9 @@ for bar, count in zip(bars, counts):
 plt.ylabel("Count")
 plt.xlabel("Group Activity Class")
 plt.xticks(rotation=30)
-plt.ylim(0, 4200)
+plt.ylim(0, 900)
 plt.grid(axis="y", linestyle="--", alpha=0.4)
 
 plt.tight_layout()
-plt.savefig("social_class_distribution_after.png")
+plt.savefig("volleyball_group_activity_distro.png")
 

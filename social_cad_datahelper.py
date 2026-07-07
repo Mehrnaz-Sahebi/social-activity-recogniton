@@ -133,6 +133,7 @@ class SocialCADDataHelper:
             logging.info(
                 f"Loaded {len(self.sequences)} sequences from {self.annotations_dir}"
             )
+            # self.summarize_annotations(all_annotations_df)
             logging.info(f"Saved processed annotations CSV in '{csv_path}'")
 
         else:
