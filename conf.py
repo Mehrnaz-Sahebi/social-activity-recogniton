@@ -8,8 +8,8 @@ DATASET = "volleyball"
 PLATFORM = "kaggle"
 
 # Choose Running Mode
-# RUN_MODE = "train"
-RUN_MODE = "test"
+RUN_MODE = "train"
+# RUN_MODE = "test"
 
 # Choose what bounding boxes to use
 BOUNDING_BOXES = "ground_truth"
@@ -46,8 +46,8 @@ NUM_EPOCHS = 100
 
 
 ## training
-MODEL_ARCHITECTURE = "base"
-# MODEL_ARCHITECTURE = "with_self_attention"
+# MODEL_ARCHITECTURE = "base"
+MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
 
 WEIGHT_DECAY = 1e-4
@@ -74,6 +74,6 @@ N_FOLDS = 5
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-RESUME_RUN_ID = "2026-07-07_07-56-44"
+RESUME_RUN_ID = None
 START_FOLD    = 1      # 1-based
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
