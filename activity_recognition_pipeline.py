@@ -635,8 +635,8 @@ if conf.RUN_MODE == "train":
             print(f"  Group   Val:   loss={val_results['val_group_loss']:.4f}  acc={val_results['val_group_acc']:.4f}")
             print("--------------------------------------------------------------")
 
-            if val_results["val_person_acc"] > p1_best_acc:
-                p1_best_acc = val_results["val_person_acc"]
+            if val_results["val_group_acc"] > p1_best_acc:
+                p1_best_acc = val_results["val_group_acc"]
                 p1_epochs_no_improve = 0
                 best_epoch = epoch + 1
                 torch.save({
@@ -647,7 +647,7 @@ if conf.RUN_MODE == "train":
                     "best_acc": p1_best_acc,
                     "experiment_config": experiment_config,
                 }, os.path.join(phase1_weights_dir, "best_model.pth"))
-                print(f"  [P1] Best model saved at epoch {best_epoch} (val_acc={p1_best_acc:.4f})")
+                print(f"  [P1] Best model saved at epoch {best_epoch} (val_group_acc={p1_best_acc:.4f})")
             else:
                 p1_epochs_no_improve += 1
 
@@ -656,11 +656,11 @@ if conf.RUN_MODE == "train":
                 break
 
         with open(os.path.join(logs_dir, "phase1_result.json"), "w") as f:
-            json.dump({"best_epoch": best_epoch, "best_val_acc": p1_best_acc}, f, indent=4)
+            json.dump({"best_epoch": best_epoch, "best_val_group_acc": p1_best_acc}, f, indent=4)
 
-        print(f"\n{'='*60}")
-        print(f"  PHASE 1 COMPLETE — best epoch: {best_epoch}  val_acc: {p1_best_acc:.4f}")
-        print(f"{'='*60}\n")
+        print(f"\n{'=' * 60}")
+        print(f"  PHASE 1 COMPLETE — best epoch: {best_epoch}  val_group_acc: {p1_best_acc:.4f}")
+        print(f"{'=' * 60}\n")
 
     # ────────────────────────────────────────────────────────
     # PHASE 2: Retrain on train+val for best_epoch epochs
@@ -763,8 +763,8 @@ if conf.RUN_MODE == "train":
         with open(epoch_log_path, "w") as f:
             json.dump(train_log, f, indent=4)
 
-        if train_person_acc > p2_best_acc:
-            p2_best_acc = train_person_acc
+        if train_group_acc > p2_best_acc:
+            p2_best_acc = train_group_acc
 
         if ENABLE_CHECKPOINTS:
             torch.save({

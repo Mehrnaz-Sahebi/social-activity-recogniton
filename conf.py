@@ -1,19 +1,19 @@
 # Choose Dataset
-DATASET = "volleyball"
-# DATASET = "CAD"
+# DATASET = "volleyball"
+DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-# PLATFORM = "colab"
-PLATFORM = "kaggle"
+PLATFORM = "colab"
+# PLATFORM = "kaggle"
 
 # Choose Running Mode
-# RUN_MODE = "train"
-RUN_MODE = "test"
+RUN_MODE = "train"
+# RUN_MODE = "test"
 
 # Choose what bounding boxes to use
-# BOUNDING_BOXES = "ground_truth"
-BOUNDING_BOXES = "detected"
+BOUNDING_BOXES = "ground_truth"
+# BOUNDING_BOXES = "detected"
 
 # CAD information
 CAD_NUM_SEQUENCES = 44
@@ -23,10 +23,9 @@ CAD_NUM_SOCIAL_ACTIVITY_CLASSES = 5
 CAD_NUM_FRAMES_PER_CLIP = 17
 CAD_TEST_SEQUENCES = [5,6,7,8,9,10,11,15,16,25,28,29]
 CAD_TRAIN_SEQUENCES = [1, 2, 3, 4,
-12, 13, 14, 17, 18, 19, 20,
-21, 22, 23, 24, 26, 27, 30, 31, 32, 33, 34, 35, 36,
-37, 38, 39, 40, 41, 42, 43, 44]
-CAD_VALIDATION_SEQUENCES = []
+12, 14, 17, 18, 19, 20, 22, 23, 24, 26, 27, 31, 32, 33, 36,
+37, 38, 41, 42, 43, 44]
+CAD_VAL_SEQUENCES = [13, 21, 30, 34, 35, 39, 40]
 
 # Volleyball Dataset information
 VOLLEYBALL_NUM_SEQUENCES = 55
@@ -46,8 +45,8 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "base"
-MODEL_ARCHITECTURE = "with_self_attention"
+MODEL_ARCHITECTURE = "base"
+# MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
 
 WEIGHT_DECAY = 1e-4
@@ -58,7 +57,7 @@ if DATASET == "volleyball":
 
 elif DATASET == "CAD":
     LEARNING_RATE = 1e-5
-    PERSON_LOSS_FACTOR = 10
+    PERSON_LOSS_FACTOR = 8
     BATCH_SIZE = 4
 
 PATIENCE = 5
@@ -75,7 +74,7 @@ N_FOLDS = 5
 # START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
 # RESUME_RUN_ID = "2026-07-07_12-45-55"
-RESUME_RUN_ID = "2026-07-07_15-03-11"
+RESUME_RUN_ID = None
 
 START_FOLD    = 1      # 1-based
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
