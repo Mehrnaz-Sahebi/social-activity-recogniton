@@ -69,4 +69,4 @@ class GroupGATLayer(nn.Module):
         out = out.transpose(0, 1).contiguous().view(N, -1)  # [N, feat_dim]
         out = self.out_proj(out)
 
-        return x + out
+        return out
