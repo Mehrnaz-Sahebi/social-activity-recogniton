@@ -71,10 +71,6 @@ ENABLE_CHECKPOINTS = True     # turn ON/OFF model saving
 N_FOLDS = 5
 # --- Resume config ---
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
-# START_FOLD: 1-based. Folds before this are skipped entirely.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-# RESUME_RUN_ID = "2026-07-07_12-45-55"
 RESUME_RUN_ID = None
-
-START_FOLD    = 1      # 1-based
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
