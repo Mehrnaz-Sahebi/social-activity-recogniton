@@ -1,28 +1,29 @@
-# run_detr_inference.py
+# run_detr_inference.py  (Volleyball)
 
 import json
 import os
 import re
 import time
 
-import numpy as np
 import pandas as pd
 import torch
+import cv2
+import numpy as np
 from transformers import DetrImageProcessor, DetrForObjectDetection
 from PIL import Image
 
 import conf
 import paths
-from social_cad_datahelper import SocialCADDataHelper
+from volleyball_datahepler import VolleyballDataHelper
 
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH        = 0.40
-MIN_WIDTH_PX       = 26
-MAX_DETS_PER_IMAGE = 9
+CONF_THRESH        = 0.15
+MIN_WIDTH_PX       = 5
+MAX_DETS_PER_IMAGE = 40
 PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
-IOU_EVAL_THRESH    = 0.3
+IOU_EVAL_THRESH    = 0.5
 
 CHECKPOINT      = "facebook/detr-resnet-50"
 
@@ -30,10 +31,86 @@ INCLUDE_SPLITS = "test"
 # INCLUDE_SPLITS = "train"
 # INCLUDE_SPLITS = "all"
 
-OUTPUT_FILENAME = "CAD_detr_detection_results_" + INCLUDE_SPLITS + ".csv"
-OUTPUT_JSON     = "CAD_detr_detection_results_" + INCLUDE_SPLITS + ".json"
+OUTPUT_FILENAME = "volleyball_detr_detection_results_" + INCLUDE_SPLITS + ".csv"
+OUTPUT_JSON     = "volleyball_detr_detection_results_" + INCLUDE_SPLITS + ".json"
 
 DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
+
+USE_COURT_FILTER  = True
+SAVE_DEBUG_IMAGES = True
+
+DEBUG_DIR         = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
+
+LOWER_PINK        = np.array([0,  70, 200], dtype=np.uint8)
+UPPER_PINK        = np.array([6, 195, 255], dtype=np.uint8)
+MORPH_KERNEL_SIZE = 81
+
+
+# ──────────────────────────────────────────────
+# Court filter helpers
+# ──────────────────────────────────────────────
+
+def bottom_center(box):
+    x1, y1, x2, y2 = box
+    return (int((x1 + x2) / 2), int(y2))
+
+
+def get_court_hull(image):
+    """image: RGB numpy array"""
+    hsv  = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+    mask = cv2.inRange(hsv, LOWER_PINK, UPPER_PINK)
+
+    kernel = np.ones((MORPH_KERNEL_SIZE, MORPH_KERNEL_SIZE), np.uint8)
+    mask   = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+
+    margin_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    mask = cv2.dilate(mask, margin_kernel, iterations=1)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    if num_labels <= 1:
+        return None, mask
+
+    largest      = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
+    largest_mask = np.uint8(labels == largest) * 255
+
+    contours, _ = cv2.findContours(largest_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if len(contours) == 0:
+        return None, largest_mask
+
+    largest_contour = max(contours, key=cv2.contourArea)
+    hull    = cv2.convexHull(largest_contour)
+    epsilon = 0.02 * cv2.arcLength(hull, True)
+    polygon = cv2.approxPolyDP(hull, epsilon, True)
+
+    if len(polygon) < 4 or len(polygon) > 6:
+        polygon = hull
+
+    return polygon, largest_mask
+
+
+def point_in_court(point, hull):
+    if hull is None:
+        return True
+    return cv2.pointPolygonTest(hull, point, False) >= 0
+
+
+def save_debug_image(image, hull, kept_boxes, removed_boxes, save_path):
+    vis = image.copy()
+    if hull is not None:
+        cv2.polylines(vis, [hull], True, (0, 255, 0), 3)
+
+    for box in kept_boxes:
+        x1, y1, x2, y2 = map(int, box)
+        cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        cv2.circle(vis, bottom_center(box), 5, (0, 255, 0), -1)
+
+    for box in removed_boxes:
+        x1, y1, x2, y2 = map(int, box)
+        cv2.rectangle(vis, (x1, y1), (x2, y2), (255, 0, 0), 2)
+        cv2.circle(vis, bottom_center(box), 5, (255, 0, 0), -1)
+
+    cv2.imwrite(save_path, cv2.cvtColor(vis, cv2.COLOR_RGB2BGR))
 
 
 # ──────────────────────────────────────────────
@@ -41,10 +118,7 @@ DEVICE          = "cuda" if torch.cuda.is_available() else "cpu"
 # ──────────────────────────────────────────────
 
 def frame_id_from_path(img_path: str) -> int:
-    match = re.search(r"frame(\d+)\.jpg", os.path.basename(img_path))
-    if match is None:
-        raise ValueError(f"Cannot parse frame id from: {img_path}")
-    return int(match.group(1))
+    return int(os.path.splitext(os.path.basename(img_path))[0])
 
 
 def _box_iou(a, b) -> float:
@@ -54,6 +128,23 @@ def _box_iou(a, b) -> float:
     if inter == 0.0:
         return 0.0
     return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter)
+
+def compute_ap_all_points(precisions, recalls):
+    if len(precisions) == 0:
+        return 0.0
+
+    precisions = np.asarray(precisions)
+    recalls = np.asarray(recalls)
+
+    mrec = np.concatenate(([0.0], recalls, [1.0]))
+    mpre = np.concatenate(([0.0], precisions, [0.0]))
+
+    for i in range(mpre.size - 1, 0, -1):
+        mpre[i - 1] = max(mpre[i - 1], mpre[i])
+
+    changed = np.where(mrec[1:] != mrec[:-1])[0]
+    ap = np.sum((mrec[changed + 1] - mrec[changed]) * mpre[changed + 1])
+    return float(ap)
 
 
 def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THRESH):
@@ -91,7 +182,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 
             total_fn += len(gt_boxes) - len(matched_gt)
 
-    order = sorted(range(len(all_scores)), key=lambda i: -all_scores[i])
+    order    = sorted(range(len(all_scores)), key=lambda i: -all_scores[i])
     total_gt = total_tp + total_fn
     tp_cum = fp_cum = 0
     precisions, recalls = [], []
@@ -101,10 +192,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
         precisions.append(tp_cum / (tp_cum + fp_cum))
         recalls.append(tp_cum / total_gt if total_gt > 0 else 0.0)
 
-    ap = sum(
-        max((p for p, r in zip(precisions, recalls) if r >= t), default=0.0)
-        for t in [i / 10 for i in range(11)]
-    ) / 11
+    ap = compute_ap_all_points(precisions, recalls)
 
     prec = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
     rec  = total_tp / total_gt              if total_gt               > 0 else 0.0
@@ -127,15 +215,17 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 
 def main():
     os.makedirs(paths.DETECTION_RESULTS_DIR, exist_ok=True)
+    if SAVE_DEBUG_IMAGES:
+        os.makedirs(DEBUG_DIR, exist_ok=True)
 
-    datahelper = SocialCADDataHelper(
-        sequences_dir=paths.CAD_SEQUENCES_DIR,
-        annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR,
+    datahelper = VolleyballDataHelper(
+        sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
+        annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
         reload=True,
     )
 
     processor = DetrImageProcessor.from_pretrained(CHECKPOINT)
-    model = DetrForObjectDetection.from_pretrained(CHECKPOINT)
+    model     = DetrForObjectDetection.from_pretrained(CHECKPOINT)
     model.to(DEVICE)
     model.eval()
 
@@ -146,15 +236,15 @@ def main():
     print(f"MAX_DETS     : {MAX_DETS_PER_IMAGE}")
     print(f"MIN_WIDTH_PX : {MIN_WIDTH_PX}")
 
-    records = []
+    records         = []
     per_image_times = []
     sequences = []
     if INCLUDE_SPLITS == "test":
-        sequences = conf.CAD_TEST_SEQUENCES
+        sequences = conf.VOLLEYBALL_TEST_SEQUENCES
     elif INCLUDE_SPLITS == "train":
-        sequences = conf.CAD_TRAIN_SEQUENCES
+        sequences = conf.VOLLEYBALL_TRAIN_SEQUENCES
     elif INCLUDE_SPLITS == "all":
-        sequences = np.arange(1, conf.CAD_NUM_SEQUENCES + 1).tolist()
+        sequences = np.arange(1, conf.VOLLEYBALL_NUM_SEQUENCES + 1).tolist()
 
     for seq_id in sequences:
         frame_paths = datahelper.get_frames_paths_for_seq(seq_id)
@@ -163,13 +253,23 @@ def main():
             continue
         print(f"[seq {seq_id:02d}] {len(frame_paths)} frames …")
 
+        saved_debug = False
+
         for img_path in frame_paths:
-            frame_id = frame_id_from_path(img_path)
-            img_pil = Image.open(img_path).convert("RGB")
+            frame_id     = frame_id_from_path(img_path)
+            img_pil      = Image.open(img_path).convert("RGB")
             img_w, img_h = img_pil.size
+            img_np       = np.array(img_pil)
+
+            t0     = time.perf_counter()
+
+            if USE_COURT_FILTER:
+                hull, court_mask = get_court_hull(img_np)
+            else:
+                hull       = None
+                court_mask = None
 
             # ── Timed region: preprocessing + inference ──
-            t0 = time.perf_counter()
             inputs = processor(images=img_pil, return_tensors="pt").to(DEVICE)
             with torch.no_grad():
                 outputs = model(**inputs)
@@ -185,6 +285,9 @@ def main():
                 target_sizes=target_sizes,
             )[0]
 
+            kept_boxes    = []
+            removed_boxes = []
+
             frame_dets = []
             for score, label, box in zip(
                 results["scores"], results["labels"], results["boxes"]
@@ -194,6 +297,15 @@ def main():
                 x1, y1, x2, y2 = box.tolist()
                 if (x2 - x1) < MIN_WIDTH_PX:
                     continue
+                box_xyxy = (x1, y1, x2, y2)
+
+                if USE_COURT_FILTER:
+                    bc = bottom_center(box_xyxy)
+                    if not point_in_court(bc, hull):
+                        removed_boxes.append(box_xyxy)
+                        continue
+
+                kept_boxes.append(box_xyxy)
                 frame_dets.append((float(score), x1, y1, x2, y2))
 
             frame_dets.sort(key=lambda d: -d[0])
@@ -211,6 +323,19 @@ def main():
                     "img_width":        img_w,
                     "img_height":       img_h,
                 })
+
+            if SAVE_DEBUG_IMAGES and not saved_debug:
+                debug_name = f"seq_{seq_id}_{os.path.basename(img_path)}"
+                save_debug_image(
+                    img_np, hull, kept_boxes, removed_boxes,
+                    os.path.join(DEBUG_DIR, debug_name),
+                )
+                if court_mask is not None:
+                    cv2.imwrite(
+                        os.path.join(DEBUG_DIR, f"mask_{debug_name}.png"),
+                        court_mask,
+                    )
+                saved_debug = True
 
     if not records:
         print("No detections found.")
@@ -255,12 +380,12 @@ def main():
         "device": DEVICE,
         "metrics": metrics,
         "inference_time": {
-            "total_seconds":           round(total_time, 6),
-            "mean_seconds_per_image":  round(mean_time,  6),
-            "min_seconds_per_image":   round(min_time,   6),
-            "max_seconds_per_image":   round(max_time,   6),
-            "fps":                     round(fps, 4),
-            "num_images":              len(per_image_times),
+            "total_seconds":          round(total_time, 6),
+            "mean_seconds_per_image": round(mean_time,  6),
+            "min_seconds_per_image":  round(min_time,   6),
+            "max_seconds_per_image":  round(max_time,   6),
+            "fps":                    round(fps, 4),
+            "num_images":             len(per_image_times),
         },
     }
     with open(json_out, "w") as f:
