@@ -2,6 +2,8 @@
 
 import os
 import time
+
+import cv2
 import numpy as np
 import pandas as pd
 import torch
@@ -32,6 +34,85 @@ IOU_EVAL_THRESH      = 0.5
 
 def transform(img_pil):
     return F.to_tensor(img_pil)  # PIL -> float tensor scaled to [0,1]; model handles normalization/resize internally
+
+USE_COURT_FILTER  = True
+SAVE_DEBUG_IMAGES = True
+
+DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
+
+LOWER_PINK        = np.array([0,  70, 200], dtype=np.uint8)
+UPPER_PINK        = np.array([6, 195, 255], dtype=np.uint8)
+MORPH_KERNEL_SIZE = 75
+
+# ──────────────────────────────────────────────
+# Helpers
+# ──────────────────────────────────────────────
+
+def transform(img_pil):
+    return F.to_tensor(img_pil)  # PIL -> float tensor scaled to [0,1]; model handles normalization/resize internally
+
+
+def bottom_center(box):
+    x1, y1, x2, y2 = box
+    return (int((x1 + x2) / 2), int(y2))
+
+
+def get_court_hull(image):
+    """image : RGB numpy array"""
+    hsv  = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+    mask = cv2.inRange(hsv, LOWER_PINK, UPPER_PINK)
+
+    kernel = np.ones((MORPH_KERNEL_SIZE, MORPH_KERNEL_SIZE), np.uint8)
+    mask   = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+
+    margin_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    mask = cv2.dilate(mask, margin_kernel, iterations=1)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    if num_labels <= 1:
+        return None, mask
+
+    largest      = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
+    largest_mask = np.uint8(labels == largest) * 255
+
+    contours, _ = cv2.findContours(largest_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if len(contours) == 0:
+        return None, largest_mask
+
+    largest_contour = max(contours, key=cv2.contourArea)
+    hull    = cv2.convexHull(largest_contour)
+    epsilon = 0.02 * cv2.arcLength(hull, True)
+    polygon = cv2.approxPolyDP(hull, epsilon, True)
+
+    if len(polygon) < 4 or len(polygon) > 6:
+        polygon = hull
+
+    return polygon, largest_mask
+
+
+def point_in_court(point, hull):
+    if hull is None:
+        return True
+    return cv2.pointPolygonTest(hull, point, False) >= 0
+
+
+def save_debug_image(image, hull, kept_boxes, removed_boxes, save_path):
+    vis = image.copy()
+    if hull is not None:
+        cv2.polylines(vis, [hull], True, (0, 255, 0), 3)
+
+    for box in kept_boxes:
+        x1, y1, x2, y2 = map(int, box)
+        cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        cv2.circle(vis, bottom_center(box), 5, (0, 255, 0), -1)
+
+    for box in removed_boxes:
+        x1, y1, x2, y2 = map(int, box)
+        cv2.rectangle(vis, (x1, y1), (x2, y2), (255, 0, 0), 2)
+        cv2.circle(vis, bottom_center(box), 5, (255, 0, 0), -1)
+
+    cv2.imwrite(save_path, cv2.cvtColor(vis, cv2.COLOR_RGB2BGR))
 
 def frame_id_from_path(img_path: str) -> int:
     return int(os.path.splitext(os.path.basename(img_path))[0])
@@ -207,12 +288,14 @@ def main():
     # transform is defined at module level now; no `weights` object exists
 
     print(f"Device       : {device_str}")
-    print(f"Model        : FasterRCNN-ResNet50-FPN-v2")
+    print(f"Model        : FasterRCNN-ResNet50-FPN-v2 (fine-tuned)")
     print(f"CONF_THRESH  : {CONF_THRESH}")
     print(f"NMS_IOU      : {NMS_IOU}")
     print(f"IOU_EVAL     : {IOU_EVAL_THRESH}")
     print(f"MAX_DET      : {MAX_DETS_PER_IMAGE}")
     print(f"MIN_WIDTH_PX : {MIN_WIDTH_PX}")
+    print(f"COURT_FILTER : {USE_COURT_FILTER}")
+
 
     records = []
     sequences = conf.VOLLEYBALL_TEST_SEQUENCES
@@ -228,6 +311,13 @@ def main():
             frame_id = frame_id_from_path(img_path)
             img_pil = Image.open(img_path).convert("RGB")
             img_w, img_h = img_pil.size
+            img_np = np.array(img_pil)
+
+            if USE_COURT_FILTER:
+                hull, court_mask = get_court_hull(img_np)
+            else:
+                hull = None
+                court_mask = None
 
             img_tensor = transform(img_pil).to(device_str)
             with torch.no_grad():
@@ -236,6 +326,8 @@ def main():
             boxes = outputs["boxes"].cpu()
             scores = outputs["scores"].cpu()
             labels = outputs["labels"].cpu()
+            kept_boxes = []
+            removed_boxes = []
 
             for box, score, label in zip(boxes, scores, labels):
                 if int(label) != PERSON_CLASS_ID:
@@ -243,6 +335,15 @@ def main():
                 x1, y1, x2, y2 = box.tolist()
                 if (x2 - x1) < MIN_WIDTH_PX:
                     continue
+                box_xyxy = (x1, y1, x2, y2)
+
+                if USE_COURT_FILTER:
+                    bc = bottom_center(box_xyxy)
+                    if not point_in_court(bc, hull):
+                        removed_boxes.append(box_xyxy)
+                        continue
+
+                kept_boxes.append(box_xyxy)
                 records.append({
                     "sequence": seq_id,
                     "frame": frame_id,
