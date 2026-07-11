@@ -43,6 +43,22 @@ def _box_iou(a, b) -> float:
         return 0.0
     return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter)
 
+def compute_ap_all_points(precisions, recalls):
+    if len(precisions) == 0:
+        return 0.0
+
+    precisions = np.asarray(precisions)
+    recalls = np.asarray(recalls)
+
+    mrec = np.concatenate(([0.0], recalls, [1.0]))
+    mpre = np.concatenate(([0.0], precisions, [0.0]))
+
+    for i in range(mpre.size - 1, 0, -1):
+        mpre[i - 1] = max(mpre[i - 1], mpre[i])
+
+    changed = np.where(mrec[1:] != mrec[:-1])[0]
+    ap = np.sum((mrec[changed + 1] - mrec[changed]) * mpre[changed + 1])
+    return float(ap)
 
 def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THRESH):
     gt_df = datahelper.annotations[["sequence", "frame", "x1", "y1", "x2", "y2",
@@ -148,10 +164,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
         precisions.append(tp_cum / (tp_cum + fp_cum))
         recalls.append(tp_cum / total_gt if total_gt > 0 else 0.0)
 
-    ap = sum(
-        max((p for p, r in zip(precisions, recalls) if r >= t), default=0.0)
-        for t in [i / 10 for i in range(11)]
-    ) / 11
+    ap = compute_ap_all_points(precisions, recalls)
 
     prec = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
     rec  = total_tp / total_gt              if total_gt               > 0 else 0.0

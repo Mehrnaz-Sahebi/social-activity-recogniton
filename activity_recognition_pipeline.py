@@ -385,10 +385,21 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
             precisions.append(tp_cum / (tp_cum + fp_cum))
             recalls.append(tp_cum / total_gt)
 
-        ap = sum(
-            max((p for p, rec in zip(precisions, recalls) if rec >= t), default=0.0)
-            for t in [i / 10 for i in range(11)]
-        ) / 11
+        if len(precisions) == 0:
+            return 0.0
+
+        precisions = np.asarray(precisions)
+        recalls = np.asarray(recalls)
+
+        mrec = np.concatenate(([0.0], recalls, [1.0]))
+        mpre = np.concatenate(([0.0], precisions, [0.0]))
+
+        for i in range(mpre.size - 1, 0, -1):
+            mpre[i - 1] = max(mpre[i - 1], mpre[i])
+
+        changed = np.where(mrec[1:] != mrec[:-1])[0]
+        ap = np.sum((mrec[changed + 1] - mrec[changed]) * mpre[changed + 1])
+
         ap_per_class[c] = ap
 
     map_val = float(np.mean(list(ap_per_class.values()))) if ap_per_class else 0.0
