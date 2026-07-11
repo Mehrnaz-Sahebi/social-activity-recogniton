@@ -19,7 +19,7 @@ from social_cad_datahelper import SocialCADDataHelper
 # Configuration
 # ──────────────────────────────────────────────
 # yolov11m
-CONF_THRESH     = 0.40
+CONF_THRESH     = 0
 NMS_IOU         = 0.45
 MIN_WIDTH_PX    = 26
 PERSON_CLASS_ID = 0

@@ -23,7 +23,7 @@ from social_cad_datahelper import SocialCADDataHelper
 #──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH          = 0.4
+CONF_THRESH          = 0
 NMS_IOU              = 0.45
 MAX_DETS_PER_IMAGE   = 9
 MIN_WIDTH_PX         = 26
