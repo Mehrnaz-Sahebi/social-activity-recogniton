@@ -18,7 +18,7 @@ from social_cad_datahelper import SocialCADDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH        = 0.40
+CONF_THRESH        = 0
 MIN_WIDTH_PX       = 26
 MAX_DETS_PER_IMAGE = 9
 PERSON_CLASS_ID    = 1      # COCO: 0=N/A, 1=person
