@@ -1,7 +1,6 @@
-# run_faster_rcnn_inference.py
-
 import os
 import time
+import json
 
 import cv2
 import numpy as np
@@ -44,13 +43,11 @@ LOWER_PINK        = np.array([0,  70, 200], dtype=np.uint8)
 UPPER_PINK        = np.array([6, 195, 255], dtype=np.uint8)
 MORPH_KERNEL_SIZE = 75
 
+OUTPUT_JSON = "volleyball_faster_rcnn_finetuned_results_test.json"
+
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
-
-def transform(img_pil):
-    return F.to_tensor(img_pil)  # PIL -> float tensor scaled to [0,1]; model handles normalization/resize internally
-
 
 def bottom_center(box):
     x1, y1, x2, y2 = box
@@ -187,7 +184,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "action": gt_row["action"],
                         "group_activity": gt_row["group_activity"],
                         "detection_type": "TP",
-                        "score": det.confidence_score,  # ADD
+                        "score": det.confidence_score,
                     })
                     total_tp += 1
                     all_scores.append(float(det.confidence_score))
@@ -204,7 +201,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "action": -1,
                         "group_activity": -1,
                         "detection_type": "FP",
-                        "score": det.confidence_score,  # ADD
+                        "score": det.confidence_score,
                     })
                     total_fp += 1
                     all_scores.append(float(det.confidence_score))
@@ -285,8 +282,6 @@ def main():
     model.to(device_str)
     model.eval()
 
-    # transform is defined at module level now; no `weights` object exists
-
     print(f"Device       : {device_str}")
     print(f"Model        : FasterRCNN-ResNet50-FPN-v2 (fine-tuned)")
     print(f"CONF_THRESH  : {CONF_THRESH}")
@@ -296,8 +291,8 @@ def main():
     print(f"MIN_WIDTH_PX : {MIN_WIDTH_PX}")
     print(f"COURT_FILTER : {USE_COURT_FILTER}")
 
-
     records = []
+    per_image_times = []
     sequences = conf.VOLLEYBALL_TEST_SEQUENCES
 
     for seq_id in sequences:
@@ -313,15 +308,22 @@ def main():
             img_w, img_h = img_pil.size
             img_np = np.array(img_pil)
 
+            t0 = time.perf_counter()
+
             if USE_COURT_FILTER:
                 hull, court_mask = get_court_hull(img_np)
             else:
                 hull = None
                 court_mask = None
 
+            # ── Timed region: transform + inference ──
             img_tensor = transform(img_pil).to(device_str)
             with torch.no_grad():
                 outputs = model([img_tensor])[0]
+            if device_str == "cuda":
+                torch.cuda.synchronize()
+            per_image_times.append(time.perf_counter() - t0)
+            # ──────────────────────────────────────────
 
             boxes = outputs["boxes"].cpu()
             scores = outputs["scores"].cpu()
@@ -370,6 +372,51 @@ def main():
     out_path_eval = os.path.join(paths.VOLLEYBALL_ANNOTATIONS_DIR, "volleyball_annotations_with_detection.csv")
     eval_df.to_csv(out_path_eval, index=False)
     print(f"\nEnriched detections (TP/FP/FN) → {out_path_eval}")
+
+    # Time stats
+    total_time = sum(per_image_times)
+    mean_time  = total_time / len(per_image_times)
+    min_time   = min(per_image_times)
+    max_time   = max(per_image_times)
+    fps        = 1.0 / mean_time if mean_time > 0 else float("inf")
+
+    print(f"\n── Inference Time ────────────────────────────")
+    print(f"  Total : {total_time:.4f} s")
+    print(f"  Mean  : {mean_time:.4f} s/image")
+    print(f"  Min   : {min_time:.4f} s/image")
+    print(f"  Max   : {max_time:.4f} s/image")
+    print(f"  FPS   : {fps:.2f} images/s")
+
+    result_json = {
+        "configuration": {
+            "model":           "FasterRCNN-ResNet50-FPN-v2 (fine-tuned)",
+            "conf_thresh":     CONF_THRESH,
+            "nms_iou":         NMS_IOU,
+            "max_det":         MAX_DETS_PER_IMAGE,
+            "min_width_px":    MIN_WIDTH_PX,
+            "person_class_id": PERSON_CLASS_ID,
+            "iou_eval_thresh": IOU_EVAL_THRESH,
+            "court_filter":    USE_COURT_FILTER,
+        },
+        "device": {
+            "cuda_available": torch.cuda.is_available(),
+            "device_name":    torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU",
+        },
+        "metrics": metrics,
+        "inference_time": {
+            "total_seconds":           total_time,
+            "mean_seconds_per_image":  mean_time,
+            "min_seconds_per_image":   min_time,
+            "max_seconds_per_image":   max_time,
+            "fps":                     fps,
+            "num_images":              len(per_image_times),
+        },
+    }
+
+    json_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
+    with open(json_path, "w") as f:
+        json.dump(result_json, f, indent=2)
+    print(f"\nResults exported → {json_path}")
 
 
 if __name__ == "__main__":
