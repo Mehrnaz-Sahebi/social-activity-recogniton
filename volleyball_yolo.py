@@ -19,7 +19,7 @@ from volleyball_datahepler import VolleyballDataHelper
 # ──────────────────────────────────────────────
 # Configuration
 # ──────────────────────────────────────────────
-CONF_THRESH     = 0.15
+CONF_THRESH     = 0
 NMS_IOU         = 0.5
 MIN_WIDTH_PX    = 5
 PERSON_CLASS_ID = 0
