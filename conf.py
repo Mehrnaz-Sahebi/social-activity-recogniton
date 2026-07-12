@@ -54,7 +54,7 @@ MODEL_ARCHITECTURE = "with_gat"
 
 WEIGHT_DECAY = 1e-4
 if DATASET == "volleyball":
-    LEARNING_RATE = 5e-4
+    LEARNING_RATE = 1e-4
     PERSON_LOSS_FACTOR = 8
     BATCH_SIZE = 3
 
