@@ -75,5 +75,5 @@ N_FOLDS = 5
 # --- Resume config ---
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-RESUME_RUN_ID = "2026-07-12_14-02-26"
+RESUME_RUN_ID = "2026-07-13_07-09-54"
 START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
