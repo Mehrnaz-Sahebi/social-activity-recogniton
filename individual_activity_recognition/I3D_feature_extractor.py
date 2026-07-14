@@ -14,8 +14,8 @@ class I3DFeatureExtractor(nn.Module):
 
         # Pretrained I3D (ResNet‑50 backbone)
         self.backbone = i3d_r50(pretrained=pretrained)
-        for i, b in enumerate(self.backbone.blocks):
-            print(i, b)
+        # for i, b in enumerate(self.backbone.blocks):
+        #     print(i, b)
         # Buffers for captured activations
         self.feat_4f = None
         self.feat_5c = None
@@ -48,8 +48,8 @@ class I3DFeatureExtractor(nn.Module):
 
         # Mixed‑4f should now be populated
         B, C4, T4, H4, W4 = self.feat_4f.shape
-        print(self.feat_4f.shape)
-        print(self.feat_5c.shape)
+        # print(self.feat_4f.shape)
+        # print(self.feat_5c.shape)
         center = T4 // 2
 
         fine_center_frame = self.feat_4f[:, :, center, :, :]  # (B, C4, H4, W4)
