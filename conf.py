@@ -46,8 +46,8 @@ NUM_EPOCHS = 100
 
 ## training
 # MODEL_ARCHITECTURE = "only_group"
-# MODEL_ARCHITECTURE = "base"
-MODEL_ARCHITECTURE = "with_self_attention"
+MODEL_ARCHITECTURE = "base"
+# MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
 # MODEL_ARCHITECTURE = "social"
 
@@ -75,5 +75,5 @@ N_FOLDS = 5
 # --- Resume config ---
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-RESUME_RUN_ID = "2026-07-15_12-42-31"
+RESUME_RUN_ID = "2026-07-14_14-21-00"
 START_EPOCH   = 10      # 1-based, only used when resuming mid-fold
