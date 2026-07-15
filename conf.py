@@ -46,8 +46,8 @@ NUM_EPOCHS = 100
 
 ## training
 # MODEL_ARCHITECTURE = "only_group"
-MODEL_ARCHITECTURE = "base"
-# MODEL_ARCHITECTURE = "with_self_attention"
+# MODEL_ARCHITECTURE = "base"
+MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
 # MODEL_ARCHITECTURE = "social"
 
