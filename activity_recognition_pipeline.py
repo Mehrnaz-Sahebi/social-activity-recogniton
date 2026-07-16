@@ -377,6 +377,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
 
         class_dets = [r for r in det_records if r["pred_class"] == c]
         class_dets.sort(key=lambda r: r["score"], reverse=True)  # ADD — this is the fix
+        print(c, "gt:", gt_count.get(c, 0), "preds:", len(class_dets.get(c, [])))
 
         tp_cum = fp_cum = 0
         precisions, recalls = [], []
@@ -390,6 +391,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
             recalls.append(tp_cum / total_gt)
 
         if len(precisions) == 0:
+            ap_per_class[c] = 0.0
             continue
 
         precisions = np.asarray(precisions)
