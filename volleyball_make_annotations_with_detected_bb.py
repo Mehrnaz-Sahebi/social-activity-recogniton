@@ -34,7 +34,7 @@ IOU_EVAL_THRESH      = 0.5
 def transform(img_pil):
     return F.to_tensor(img_pil)  # PIL -> float tensor scaled to [0,1]; model handles normalization/resize internally
 
-USE_COURT_FILTER  = False
+USE_COURT_FILTER  = True
 SAVE_DEBUG_IMAGES = True
 
 DEBUG_DIR = os.path.join(paths.DETECTION_RESULTS_DIR, "court_debug")
