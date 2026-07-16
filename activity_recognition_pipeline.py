@@ -389,7 +389,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
             recalls.append(tp_cum / total_gt)
 
         if len(precisions) == 0:
-            return 0.0
+            continue
 
         precisions = np.asarray(precisions)
         recalls = np.asarray(recalls)
