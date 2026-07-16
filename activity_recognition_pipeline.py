@@ -346,6 +346,7 @@ def summarize_sample_times(sample_times):
             "mean_sample_time_sec": 0.0,
             "min_sample_time_sec": 0.0,
             "max_sample_time_sec": 0.0,
+            "std_sample_time_sec": 0.0,
         }
 
     total_time_sec = float(sum(sample_times))
@@ -355,7 +356,9 @@ def summarize_sample_times(sample_times):
         "mean_sample_time_sec": float(np.mean(sample_times)),
         "min_sample_time_sec": float(np.min(sample_times)),
         "max_sample_time_sec": float(np.max(sample_times)),
+        "std_sample_time_sec": float(np.std(sample_times)),
     }
+
 
 def _compute_map(det_records, fn_gt_labels, num_classes):
     gt_count = {c: 0 for c in range(1, num_classes + 1)}
@@ -539,6 +542,7 @@ def run_eval(loader, split_name, epoch_label):
         f"{split_name}_sample_time_mean_sec": time_stats["mean_sample_time_sec"],
         f"{split_name}_sample_time_min_sec": time_stats["min_sample_time_sec"],
         f"{split_name}_sample_time_max_sec": time_stats["max_sample_time_sec"],
+        f"{split_name}_sample_time_std_sec": time_stats["std_sample_time_sec"],
     }
 
     if conf.BOUNDING_BOXES == "detected" and det_records:
@@ -842,6 +846,7 @@ elif conf.RUN_MODE == "test":
         f"min={test_results['test_sample_time_min_sec']:.6f}s  "
         f"mean={test_results['test_sample_time_mean_sec']:.6f}s  "
         f"max={test_results['test_sample_time_max_sec']:.6f}s  "
+        f"std={test_results['test_sample_time_std_sec']:.6f}s  "
         f"total={test_results['test_sample_time_total_min']:.3f} min"
     )
     if "test_person_mAP" in test_results:
