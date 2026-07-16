@@ -361,7 +361,8 @@ def summarize_sample_times(sample_times):
 
 
 def _compute_map(det_records, fn_gt_labels, num_classes):
-    gt_count = {c: 0 for c in range(1, num_classes + 1)}
+    gt_count = {c: 0 for c in range(0, num_classes)}
+    print( gt_count)
     for r in det_records:
         if not r["is_fp_box"] and r["gt_class"] is not None:
             gt_count[r["gt_class"]] = gt_count.get(r["gt_class"], 0) + 1
@@ -369,7 +370,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
         gt_count[lbl] = gt_count.get(lbl, 0) + 1
 
     ap_per_class = {}
-    for c in range(1, num_classes + 1):
+    for c in range(0, num_classes):
         total_gt = gt_count.get(c, 0)
         if total_gt == 0:
             continue
