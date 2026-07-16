@@ -65,7 +65,7 @@ class IndividualActivityRecognitionModel(nn.Module):
         for b in range(x.size(0)):
             mask = batch_indices == b
             if mask.any():
-                pooled_person_feats[b] = person_feats[mask].mean(dim=0)[0]
+                pooled_person_feats[b] = person_feats[mask].max(dim=0)[0]
 
 
         # change the dimensions of c5 to match person representations
