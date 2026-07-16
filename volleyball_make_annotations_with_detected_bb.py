@@ -25,7 +25,7 @@ NMS_IOU              = 0.5
 MAX_DETS_PER_IMAGE   = 40
 MIN_WIDTH_PX         = 5
 PERSON_CLASS_ID      = 1          # COCO class id for person
-IOU_EVAL_THRESH      = 0.4
+IOU_EVAL_THRESH      = 0.5
 
 # ──────────────────────────────────────────────
 # Helpers
