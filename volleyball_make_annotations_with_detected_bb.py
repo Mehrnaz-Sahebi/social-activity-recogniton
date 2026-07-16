@@ -25,7 +25,7 @@ NMS_IOU              = 0.5
 MAX_DETS_PER_IMAGE   = 40
 MIN_WIDTH_PX         = 5
 PERSON_CLASS_ID      = 1          # COCO class id for person
-IOU_EVAL_THRESH      = 0.5
+IOU_EVAL_THRESH      = 0.4
 
 # ──────────────────────────────────────────────
 # Helpers
@@ -269,10 +269,10 @@ def main():
     NUM_CLASSES = 2  # background + person
     CHECKPOINT_PATH = os.path.join(paths.DETECTION_RESULTS_DIR, "frcnn_finetuned.pth")
 
-    model = fasterrcnn_resnet50_fpn_v2(weights=FasterRCNN_ResNet50_FPN_V2_Weights)
-    # in_features = model.roi_heads.box_predictor.cls_score.in_features
-    # model.roi_heads.box_predictor = FastRCNNPredictor(in_features, NUM_CLASSES)
-    # model.load_state_dict(torch.load(CHECKPOINT_PATH, map_location="cuda"))
+    model = fasterrcnn_resnet50_fpn_v2(weights=None)
+    in_features = model.roi_heads.box_predictor.cls_score.in_features
+    model.roi_heads.box_predictor = FastRCNNPredictor(in_features, NUM_CLASSES)
+    model.load_state_dict(torch.load(CHECKPOINT_PATH, map_location="cuda"))
 
     model.roi_heads.score_thresh = CONF_THRESH
     model.roi_heads.nms_thresh = NMS_IOU
