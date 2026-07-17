@@ -83,7 +83,7 @@ class SocialActivityRecognitionModel(nn.Module):
 
             for gid in unique_group_ids:
                 group_mask = clip_group_ids == gid
-                group_feat = clip_person_feats[group_mask].max(dim=0)[0]
+                group_feat = clip_person_feats[group_mask].mean(dim=0)[0]
                 pooled_group_feats.append(group_feat)
                 ordered_group_ids.append((b, gid))
 
