@@ -66,6 +66,7 @@ if DATASET == "volleyball":
 elif DATASET == "CAD":
     LEARNING_RATE = 1e-5
     PERSON_LOSS_FACTOR = 8
+    SOCIAL_LOSS_FACTOR = 8
     BATCH_SIZE = 4
 
 PATIENCE = 5

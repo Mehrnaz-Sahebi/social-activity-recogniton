@@ -148,10 +148,8 @@ def get_label_distribution(dataset, indices, label_col):
 
 def build_model():
     if conf.MODEL_ARCHITECTURE == "base":
-        model = SocialActivityRecognitionModel(
-            num_individual_classes=NUM_INDIVIDUAL_CLASSES,
-            num_social_classes=NUM_SOCIAL_CLASSES,
-        ).to(device)
+        model = SocialActivityRecognitionModel(num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                               num_social_classes=conf.CAD_NUM_SOCIAL_ACTIVITY_CLASSES).to(device)
     else:
         raise ValueError(f"Invalid model architecture: {conf.MODEL_ARCHITECTURE}")
 
