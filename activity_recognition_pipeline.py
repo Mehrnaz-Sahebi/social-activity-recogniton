@@ -611,6 +611,11 @@ if conf.RUN_MODE == "train":
 
                 optimizer.zero_grad()
                 loss.backward()
+                # for name, p in model.i3d_feature_extractor.named_parameters():
+                #     if p.grad is not None:
+                #         print(name, p.grad.abs().sum().item())
+                #         break
+
                 optimizer.step()
 
                 person_preds = person_logits.argmax(dim=1)
