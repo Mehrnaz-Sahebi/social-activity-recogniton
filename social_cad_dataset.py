@@ -74,6 +74,11 @@ class SocialCADDataset(Dataset):
                 else np.ones(len(valid_ann)),
                 dtype=torch.float32
             ),
+            "predicted_group_ids": torch.tensor(
+              valid_ann['predicted_group_id'].values if 'predicted_group_id' in valid_ann.columns
+                else np.zeros(len(valid_ann)),
+                dtype=torch.int64
+            ),
             "fn_action_labels": fn_ann['action'].tolist(),  # FN labels for mAP denominator
         }
 
