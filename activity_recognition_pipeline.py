@@ -389,7 +389,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
                 fp_cum += 1
             precisions.append(tp_cum / (tp_cum + fp_cum))
             recalls.append(tp_cum / total_gt)
-
+        print(f"fn count for class {c}: {total_gt - tp_cum}")
         if len(precisions) == 0:
             ap_per_class[c] = 0.0
             continue
