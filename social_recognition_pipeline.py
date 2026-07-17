@@ -147,7 +147,7 @@ def get_label_distribution(dataset, indices, label_col):
 
 
 def build_model():
-    if conf.MODEL_ARCHITECTURE == "base":
+    if conf.MODEL_ARCHITECTURE == "social":
         model = SocialActivityRecognitionModel(num_individual_classes=NUM_INDIVIDUAL_CLASSES,
                                                num_social_classes=conf.CAD_NUM_SOCIAL_ACTIVITY_CLASSES).to(device)
     else:

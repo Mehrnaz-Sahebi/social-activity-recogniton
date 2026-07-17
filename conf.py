@@ -1,11 +1,11 @@
 # Choose Dataset
-DATASET = "volleyball"
-# DATASET = "CAD"
+# DATASET = "volleyball"
+DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-# PLATFORM = "colab"
-PLATFORM = "kaggle"
+PLATFORM = "colab"
+# PLATFORM = "kaggle"
 
 # Choose Running Mode
 RUN_MODE = "train"
@@ -50,11 +50,10 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "only_group"
-MODEL_ARCHITECTURE = "base"
+# MODEL_ARCHITECTURE = "base"
 # MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
-# MODEL_ARCHITECTURE = "social"
+MODEL_ARCHITECTURE = "social"
 
 
 WEIGHT_DECAY = 1e-4
