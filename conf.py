@@ -12,8 +12,8 @@ PLATFORM = "kaggle"
 RUN_MODE = "test"
 
 # Choose what bounding boxes to use
-BOUNDING_BOXES = "ground_truth"
-# BOUNDING_BOXES = "detected"
+# BOUNDING_BOXES = "ground_truth"
+BOUNDING_BOXES = "detected"
 
 # CAD information
 CAD_NUM_SEQUENCES = 44
