@@ -521,6 +521,7 @@ def run_eval(loader, split_name, epoch_label):
                 for ann in batch["annotations"]:
                     if "fn_action_labels" in ann:
                         fn_gt_labels.extend([int(l) - 1 for l in ann["fn_action_labels"]])
+                    print(f"total fn count: {len(fn_gt_labels)}")
 
     np.savez(
         os.path.join(predictions_dir, f"{split_name}_{epoch_label}.npz"),
