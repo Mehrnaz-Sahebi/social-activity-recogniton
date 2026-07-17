@@ -14,11 +14,11 @@ from volleyball_datahepler import VolleyballDataHelper
 from frcnn_dataset import VolleyballFRCNNDataset, collate_fn
 
 NUM_CLASSES = 2          # background + person
-NUM_EPOCHS = 10
+NUM_EPOCHS = 20
 BATCH_SIZE = 4
 LR = 5e-4
 WEIGHT_DECAY = 1e-4
-CHECKPOINT_PATH = os.path.join(paths.DETECTION_RESULTS_DIR, "frcnn_finetuned.pth")
+CHECKPOINT_PATH = os.path.join(paths.DETECTION_RESULTS_DIR, "frcnn_finetuned2.pth")
 
 
 def build_model():

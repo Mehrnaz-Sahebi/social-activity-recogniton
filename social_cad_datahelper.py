@@ -138,7 +138,6 @@ class SocialCADDataHelper:
 
         else:
             all_annotations_df = pd.read_csv(csv_path)
-            all_annotations_df = all_annotations_df[all_annotations_df["action"] != 1]
             for seq_id, _ in all_annotations_df.groupby("sequence"):
                 self.sequences.append(seq_id)
 

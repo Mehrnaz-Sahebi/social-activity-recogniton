@@ -372,6 +372,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
     ap_per_class = {}
     for c in range(0, num_classes):
         total_gt = gt_count.get(c, 0)
+        print(f"class count for class {c}: {total_gt}")
         if total_gt == 0:
             continue
 
