@@ -15,6 +15,11 @@ RUN_MODE = "train"
 BOUNDING_BOXES = "ground_truth"
 # BOUNDING_BOXES = "detected"
 
+
+SOCIAL_GROUPS = "ground_truth"
+# SOCIAL_GROUPS = "detected"
+
+
 # CAD information
 CAD_NUM_SEQUENCES = 44
 CAD_NUM_INDIVIDUAL_ACTIVITY_CLASSES = 5
