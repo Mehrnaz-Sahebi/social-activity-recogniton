@@ -14,7 +14,7 @@ import conf
 import paths
 from social_cad_datahelper import SocialCADDataHelper
 from social_cad_dataset import SocialCADDataset
-from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
+from individual_activity_recognition.group_activity_recognition_model import GroupActivityRecognitionModel
 from conf import RESUME_RUN_ID
 from conf import START_EPOCH
 from volleyball_datahepler import VolleyballDataHelper
@@ -151,17 +151,17 @@ def get_label_distribution(dataset, indices, label_col):
 
 def build_model():
     if conf.MODEL_ARCHITECTURE == "base":
-        m = IndividualActivityRecognitionModel(use_self_attention=False, use_gat=False,
-                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
-                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
+        m = GroupActivityRecognitionModel(use_self_attention=False, use_gat=False,
+                                          num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                          num_group_classes=NUM_GROUP_CLASSES).to(device)
     elif conf.MODEL_ARCHITECTURE == "with_self_attention":
-        m = IndividualActivityRecognitionModel(use_self_attention=True, use_gat=False,
-                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
-                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
+        m = GroupActivityRecognitionModel(use_self_attention=True, use_gat=False,
+                                          num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                          num_group_classes=NUM_GROUP_CLASSES).to(device)
     elif conf.MODEL_ARCHITECTURE == "with_gat":
-        m = IndividualActivityRecognitionModel(use_self_attention=True, use_gat=True,
-                                               num_individual_classes=NUM_INDIVIDUAL_CLASSES,
-                                               num_group_classes=NUM_GROUP_CLASSES).to(device)
+        m = GroupActivityRecognitionModel(use_self_attention=True, use_gat=True,
+                                          num_individual_classes=NUM_INDIVIDUAL_CLASSES,
+                                          num_group_classes=NUM_GROUP_CLASSES).to(device)
     else:
         raise ValueError(f"Invalid model architecture: {conf.MODEL_ARCHITECTURE}")
     # for p in m.i3d_feature_extractor.parameters():

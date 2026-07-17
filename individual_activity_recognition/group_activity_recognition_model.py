@@ -9,7 +9,7 @@ from individual_activity_recognition.group_activity_classifier import GroupClass
 from individual_activity_recognition.gat_layer import GroupGATLayer
 
 
-class IndividualActivityRecognitionModel(nn.Module):
+class GroupActivityRecognitionModel(nn.Module):
     def __init__(
         self,
         use_self_attention,

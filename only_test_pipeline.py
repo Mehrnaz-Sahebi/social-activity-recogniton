@@ -14,7 +14,7 @@ import conf
 import paths
 from social_cad_datahelper import SocialCADDataHelper
 from social_cad_dataset import SocialCADDataset
-from individual_activity_recognition.individual_activity_recognition_model import IndividualActivityRecognitionModel
+from individual_activity_recognition.group_activity_recognition_model import GroupActivityRecognitionModel
 
 # ============================================================
 #                    CONFIGURATION
@@ -210,13 +210,13 @@ def collate_fn(batch):
 
 def build_model():
     if conf.MODEL_ARCHITECTURE == "with_context":
-        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=False).to(device)
+        m = GroupActivityRecognitionModel(use_context=True, predict_group=False, use_gat=False).to(device)
     elif conf.MODEL_ARCHITECTURE == "without_context":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False).to(device)
+        m = GroupActivityRecognitionModel(use_context=False, predict_group=False, use_gat=False).to(device)
     elif conf.MODEL_ARCHITECTURE == "end_to_end":
-        m = IndividualActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False).to(device)
+        m = GroupActivityRecognitionModel(use_context=False, predict_group=True, use_gat=False).to(device)
     elif conf.MODEL_ARCHITECTURE == "with_gat":
-        m = IndividualActivityRecognitionModel(use_context=True, predict_group=False, use_gat=True).to(device)
+        m = GroupActivityRecognitionModel(use_context=True, predict_group=False, use_gat=True).to(device)
     else:
         raise ValueError(f"Invalid train_mode: {conf.MODEL_ARCHITECTURE}")
     return m
