@@ -375,14 +375,16 @@ def main():
 
     # Time stats
     total_time = sum(per_image_times)
-    mean_time  = total_time / len(per_image_times)
-    min_time   = min(per_image_times)
-    max_time   = max(per_image_times)
-    fps        = 1.0 / mean_time if mean_time > 0 else float("inf")
+    mean_time = total_time / len(per_image_times)
+    min_time = min(per_image_times)
+    max_time = max(per_image_times)
+    std_time = float(np.std(per_image_times))
+    fps = 1.0 / mean_time if mean_time > 0 else float("inf")
 
     print(f"\n── Inference Time ────────────────────────────")
     print(f"  Total : {total_time:.4f} s")
     print(f"  Mean  : {mean_time:.4f} s/image")
+    print(f"  Std/image  : {std_time * 1000:.2f} ms")
     print(f"  Min   : {min_time:.4f} s/image")
     print(f"  Max   : {max_time:.4f} s/image")
     print(f"  FPS   : {fps:.2f} images/s")
@@ -404,13 +406,15 @@ def main():
         },
         "metrics": metrics,
         "inference_time": {
-            "total_seconds":           total_time,
-            "mean_seconds_per_image":  mean_time,
-            "min_seconds_per_image":   min_time,
-            "max_seconds_per_image":   max_time,
-            "fps":                     fps,
+            "total_seconds":           round(total_time, 6),
+            "mean_seconds_per_image":  round(mean_time,  6),
+            "std_seconds_per_image":   round(std_time,   6),
+            "min_seconds_per_image":   round(min_time,   6),
+            "max_seconds_per_image":   round(max_time,   6),
+            "fps":                     round(fps, 4),
             "num_images":              len(per_image_times),
         },
+
     }
 
     json_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
