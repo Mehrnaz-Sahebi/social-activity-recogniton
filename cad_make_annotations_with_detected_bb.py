@@ -112,6 +112,8 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "track_id": gt_row["track_id"],
                         "group_id": gt_row["group_id"],
                         "group_activity": gt_row["group_activity"],
+                        "img_width": gt_row["img_width"],
+                        "img_height": gt_row["img_height"],
                         "detection_type": "TP",
                         "score": det.score,  # ADD
                     })
@@ -129,6 +131,8 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "track_id": -1,
                         "group_id": -1,
                         "group_activity": -1,
+                        "img_width": -1,
+                        "img_height": -1,
                         "detection_type": "FP",
                         "score": det.score,  # ADD
                     })
@@ -149,6 +153,8 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "track_id": gt_row["track_id"],
                         "group_id": gt_row["group_id"],
                         "group_activity": gt_row["group_activity"],
+                        "img_width": gt_row["img_width"],
+                        "img_height": gt_row["img_height"],
                         "detection_type": "FN",
                         "score": np.nan,  # ADD — no detection, no score
                     })
