@@ -312,15 +312,17 @@ def main():
     )
     # ── Timing stats ──
     total_time = sum(per_image_times)
-    mean_time  = total_time / len(per_image_times)
-    min_time   = min(per_image_times)
-    max_time   = max(per_image_times)
-    fps        = 1.0 / mean_time if mean_time > 0 else float("inf")
+    mean_time = total_time / len(per_image_times)
+    min_time = min(per_image_times)
+    max_time = max(per_image_times)
+    std_time = float(np.std(per_image_times))
+    fps = 1.0 / mean_time if mean_time > 0 else float("inf")
 
     print(f"\n── Inference Timing ─────────────────────────")
     print(f"  Images     : {len(per_image_times)}")
     print(f"  Total      : {total_time:.3f} s")
     print(f"  Mean/image : {mean_time * 1000:.2f} ms")
+    print(f"  Std/image  : {std_time * 1000:.2f} ms")
     print(f"  Min/image  : {min_time  * 1000:.2f} ms")
     print(f"  Max/image  : {max_time  * 1000:.2f} ms")
     print(f"  FPS        : {fps:.2f}")
@@ -341,12 +343,13 @@ def main():
         "device": device_str,
         "metrics": metrics,
         "inference_time": {
-            "total_seconds":          round(total_time, 6),
-            "mean_seconds_per_image": round(mean_time,  6),
-            "min_seconds_per_image":  round(min_time,   6),
-            "max_seconds_per_image":  round(max_time,   6),
-            "fps":                    round(fps, 4),
-            "num_images":             len(per_image_times),
+            "total_seconds":           round(total_time, 6),
+            "mean_seconds_per_image":  round(mean_time,  6),
+            "std_seconds_per_image":   round(std_time,   6),
+            "min_seconds_per_image":   round(min_time,   6),
+            "max_seconds_per_image":   round(max_time,   6),
+            "fps":                     round(fps, 4),
+            "num_images":              len(per_image_times),
         },
     }
     with open(json_path, "w") as f:
