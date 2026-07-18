@@ -63,7 +63,7 @@ def compute_ap_all_points(precisions, recalls):
 def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THRESH):
     gt_df = datahelper.annotations[["sequence", "frame", "x1", "y1", "x2", "y2",
                                     "action", "social_activity", "track_id",
-                                    "group_id", "group_activity"]].copy()
+                                    "group_id", "group_activity", "img_width", "img_height"]].copy()
     all_records = []
 
     total_tp = total_fp = total_fn = 0
