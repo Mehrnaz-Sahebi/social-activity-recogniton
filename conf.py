@@ -3,8 +3,8 @@
 DATASET = "CAD"
 
 # Choose running platform
-PLATFORM = "local"
-# PLATFORM = "colab"
+# PLATFORM = "local"
+PLATFORM = "colab"
 # PLATFORM = "kaggle"
 
 # Choose Running Mode
@@ -16,8 +16,8 @@ BOUNDING_BOXES = "ground_truth"
 # BOUNDING_BOXES = "detected"
 
 
-# SOCIAL_GROUPS = "ground_truth"
-SOCIAL_GROUPS = "detected"
+SOCIAL_GROUPS = "ground_truth"
+# SOCIAL_GROUPS = "detected"
 
 
 # CAD information
