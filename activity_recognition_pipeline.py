@@ -146,9 +146,6 @@ def get_label_distribution(dataset, indices, label_col):
     return dict(counts)
 
 
-
-#TODO to be fixed but it has nothing to do with datasets so ignore for now
-
 def build_model():
     if conf.MODEL_ARCHITECTURE == "base":
         m = GroupActivityRecognitionModel(use_self_attention=False, use_gat=False,
