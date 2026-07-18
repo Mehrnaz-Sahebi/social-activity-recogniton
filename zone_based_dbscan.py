@@ -76,7 +76,11 @@ def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
 def run_zone_clustering(df, ratio=1.5):
     df = df.copy()
 
-    cols_to_keep = ["sequence", "frame", "x1", "y1", "x2", "y2", "img_width", "img_height", "group_id"]
+    cols_to_keep = ["sequence", "frame", "x1", "y1", "x2", "y2", "group_id"]
+    if "img_width" in df.columns and "img_height" in df.columns:
+        cols_to_keep = cols_to_keep + ["img_width", "img_height"]
+    if "score" in df.columns:
+        cols_to_keep = cols_to_keep + ["score"]
     df = df[cols_to_keep]
 
     df["group_id"] = -1

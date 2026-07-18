@@ -12,8 +12,8 @@ PLATFORM = "colab"
 RUN_MODE = "test"
 
 # Choose what bounding boxes to use
-BOUNDING_BOXES = "ground_truth"
-# BOUNDING_BOXES = "detected"
+# BOUNDING_BOXES = "ground_truth"
+BOUNDING_BOXES = "detected"
 
 
 SOCIAL_GROUPS = "ground_truth"
