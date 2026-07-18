@@ -1,15 +1,15 @@
 # Choose Dataset
-# DATASET = "volleyball"
-DATASET = "CAD"
+DATASET = "volleyball"
+# DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-PLATFORM = "colab"
-# PLATFORM = "kaggle"
+# PLATFORM = "colab"
+PLATFORM = "kaggle"
 
 # Choose Running Mode
-# RUN_MODE = "train"
-RUN_MODE = "test"
+RUN_MODE = "train"
+# RUN_MODE = "test"
 
 # Choose what bounding boxes to use
 BOUNDING_BOXES = "ground_truth"
@@ -58,7 +58,7 @@ MODEL_ARCHITECTURE = "with_gat"
 
 WEIGHT_DECAY = 1e-4
 if DATASET == "volleyball":
-    LEARNING_RATE = 1e-4
+    LEARNING_RATE = 3e-4
     PERSON_LOSS_FACTOR = 8
     BATCH_SIZE = 3
 
