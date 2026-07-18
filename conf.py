@@ -1,11 +1,11 @@
 # Choose Dataset
-# DATASET = "volleyball"
-DATASET = "CAD"
+DATASET = "volleyball"
+# DATASET = "CAD"
 
 # Choose running platform
 # PLATFORM = "local"
-PLATFORM = "colab"
-# PLATFORM = "kaggle"
+# PLATFORM = "colab"
+PLATFORM = "kaggle"
 
 # Choose Running Mode
 RUN_MODE = "train"
@@ -50,10 +50,10 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "base"
+MODEL_ARCHITECTURE = "base"
 # MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
-MODEL_ARCHITECTURE = "social"
+# MODEL_ARCHITECTURE = "social"
 
 
 WEIGHT_DECAY = 1e-4
@@ -78,10 +78,10 @@ NUM_GAT_HEADS = 8
 
 # SAVE_MODEL_EVERY = 1000    # save every N training batches
 SAVE_MODEL_EPOCH = True       # save at end of epoch
-ENABLE_CHECKPOINTS = True     # turn ON/OFF model saving
+ENABLE_CHECKPOINTS = False     # turn ON/OFF model saving
 N_FOLDS = 5
 # --- Resume config ---
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
-RESUME_RUN_ID = None
-START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
+RESUME_RUN_ID = "2026-07-17_13-41-04"
+START_EPOCH   = 8      # 1-based, only used when resuming mid-fold
