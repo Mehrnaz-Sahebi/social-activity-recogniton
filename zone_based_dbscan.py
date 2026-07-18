@@ -12,65 +12,60 @@ from scipy.optimize import linear_sum_assignment
 
 from sklearn.metrics import adjusted_rand_score
 
-
 def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
     data = frame_df.copy()
 
-    data["foot_y"] = data["y2"]
-    data["width"] = data["x2"] - data["x1"]
-    data["cx"] = (data["x1"] + data["x2"]) / 2
-    data["cy"] = (data["y1"] + data["y2"]) / 2
+    # Separate valid and NaN rows
+    nan_mask = data[["x1", "y1", "x2", "y2"]].isna().any(axis=1)
+    valid_data = data[~nan_mask].copy()
 
-    data = data.sort_values("foot_y")
+    labels = np.full(len(data), -1)
 
-    y = data["foot_y"].values
-    w = data["width"].values
+    if len(valid_data) == 0:
+        return pd.Series(labels, index=data.index).reindex(frame_df.index)
+
+    valid_data["foot_y"] = valid_data["y2"]
+    valid_data["width"] = valid_data["x2"] - valid_data["x1"]
+    valid_data["cx"] = (valid_data["x1"] + valid_data["x2"]) / 2
+    valid_data["cy"] = (valid_data["y1"] + valid_data["y2"]) / 2
+    valid_data = valid_data.sort_values("foot_y")
+
+    y = valid_data["foot_y"].values
+    w = valid_data["width"].values
 
     dividers = []
-
     if len(y) > 1:
         for i in range(len(y) - 1):
             gap = y[i + 1] - y[i]
-            avg_adjacent_width = (w[i] + w[i + 1]) / 2
-            threshold = 0.5 * avg_adjacent_width
-
-            if gap > threshold:
+            if gap > 0.5 * (w[i] + w[i + 1]) / 2:
                 dividers.append((y[i] + y[i + 1]) / 2)
 
-        if len(dividers) < 2 and len(y) > 1:
-            y_min, y_max = y.min(), y.max()
-            dividers = list(np.linspace(y_min, y_max, fallback_zones + 1)[1:-1])
+        if len(dividers) < 2:
+            dividers = list(np.linspace(y.min(), y.max(), fallback_zones + 1)[1:-1])
 
-    zones = np.zeros(len(data), dtype=int)
+    zones = np.zeros(len(valid_data), dtype=int)
     for i, d in enumerate(dividers):
         zones[y > d] = i + 1
+    valid_data["zone"] = zones
 
-    data["zone"] = zones
-
-    labels = np.full(len(data), -1)
+    valid_labels = np.full(len(valid_data), -1)
     label_offset = 0
 
-    for z in sorted(data["zone"].unique()):
-        zone_mask = data["zone"] == z
-        zone_data = data[zone_mask]
-
+    for z in sorted(valid_data["zone"].unique()):
+        zone_mask = valid_data["zone"] == z
+        zone_data = valid_data[zone_mask]
         if len(zone_data) == 0:
             continue
 
-        avg_width = zone_data["width"].mean()
-        eps = avg_width * ratio
-
-        points = zone_data[["cx", "cy"]].values
-
-        clustering = DBSCAN(eps=eps, min_samples=1).fit(points)
-        zone_labels = clustering.labels_ + label_offset
-
-        labels[zone_mask] = zone_labels
-
-        label_offset = labels.max() + 1 if labels.max() != -1 else label_offset
+        eps = zone_data["width"].mean() * ratio
+        clustering = DBSCAN(eps=eps, min_samples=1).fit(zone_data[["cx", "cy"]].values)
+        valid_labels[zone_mask.values] = clustering.labels_ + label_offset
+        label_offset = valid_labels.max() + 1 if valid_labels.max() != -1 else label_offset
 
     result = pd.Series(labels, index=data.index)
+    result.loc[valid_data.index] = valid_labels
     return result.reindex(frame_df.index)
+
 
 
 def run_zone_clustering(df, ratio=1.5):
