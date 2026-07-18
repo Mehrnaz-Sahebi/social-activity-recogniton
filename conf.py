@@ -16,8 +16,8 @@ RUN_MODE = "test"
 BOUNDING_BOXES = "detected"
 
 
-SOCIAL_GROUPS = "ground_truth"
-# SOCIAL_GROUPS = "detected"
+# SOCIAL_GROUPS = "ground_truth"
+SOCIAL_GROUPS = "detected"
 
 
 # CAD information
