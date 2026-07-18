@@ -15,8 +15,7 @@ from sklearn.metrics import adjusted_rand_score
 def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
     data = frame_df.copy()
 
-    # Separate valid and NaN rows
-    nan_mask = data[["x1", "y1", "x2", "y2"]].isna().any(axis=1)
+    nan_mask = data[["x1", "y1", "x2", "y2"]].isna().any(axis=1) | (data[["x1", "y1", "x2", "y2"]] == -1).any(axis=1)
     valid_data = data[~nan_mask].copy()
 
     labels = np.full(len(data), -1)
