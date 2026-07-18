@@ -1,9 +1,13 @@
+import os.path
+
 import pandas as pd
 import numpy as np
 from sklearn.cluster import DBSCAN
 import paths
 from social_cad_datahelper import SocialCADDataHelper
+from scipy.optimize import linear_sum_assignment
 
+from sklearn.metrics import adjusted_rand_score
 
 def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
     data = frame_df.copy()
@@ -89,21 +93,6 @@ def run_zone_clustering(df, ratio=1.5):
 
     return df
 
-
-datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
-df = datahelper.annotations
-df_copy = df.copy()
-
-df_clustered = run_zone_clustering(df_copy, ratio=1.2)
-print(df_clustered.head())
-print(df_clustered[['sequence', 'frame', 'group_id']])
-print(df[['sequence', 'frame', 'group_id']])
-
-from sklearn.metrics import adjusted_rand_score
-import numpy as np
-import pandas as pd
-
-
 def evaluate_ari(ground_truth_df, predicted_df):
     required_cols = {"sequence", "frame", "group_id"}
 
@@ -174,6 +163,62 @@ def evaluate_ari(ground_truth_df, predicted_df):
 
     return frame_results, summary
 
+
+def match_predicted_to_true_labels(true_labels, pred_labels):
+    """Return {pred_label: matched_true_label} maximizing overlap via Hungarian algorithm."""
+    true_ids = sorted(set(true_labels))
+    pred_ids = sorted(set(pred_labels))
+
+    true_idx = {t: i for i, t in enumerate(true_ids)}
+    pred_idx = {p: i for i, p in enumerate(pred_ids)}
+
+    cost = np.zeros((len(pred_ids), len(true_ids)))
+    for t, p in zip(true_labels, pred_labels):
+        cost[pred_idx[p], true_idx[t]] += 1  # overlap count
+
+    row_ind, col_ind = linear_sum_assignment(-cost)  # maximize overlap
+
+    mapping = {pred_ids[r]: true_ids[c] for r, c in zip(row_ind, col_ind)}
+
+    # extra predicted clusters with no true counterpart (more pred clusters than true ones)
+    next_id = (max(true_ids) + 1) if true_ids else 0
+    for p in pred_ids:
+        if p not in mapping:
+            mapping[p] = next_id
+            next_id += 1
+
+    return mapping
+
+
+def apply_hungarian_matching(ground_truth_df, predicted_df):
+    matched = predicted_df["group_id"].copy()
+
+    for (seq, frame), idx in ground_truth_df.groupby(["sequence", "frame"]).groups.items():
+        true_labels = ground_truth_df.loc[idx, "group_id"].to_numpy()
+        pred_labels = predicted_df.loc[idx, "group_id"].to_numpy()
+
+        mapping = match_predicted_to_true_labels(true_labels, pred_labels)
+        matched.loc[idx] = [mapping[p] for p in pred_labels]
+
+    return matched
+
+
+
+datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+df = datahelper.annotations
+df_copy = df.copy()
+
+df_clustered = run_zone_clustering(df_copy, ratio=1.2)
+print(df_clustered.head())
+print(df_clustered[['sequence', 'frame', 'group_id']])
+print(df[['sequence', 'frame', 'group_id']])
+
+matched_group_id = apply_hungarian_matching(df, df_clustered)
+
+df_out = df.copy()
+df_out["predicted_group_id"] = matched_group_id.values
+
+df_out.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "social_cad_annotations_with_clustering.csv"), index=False)
 
 frame_results, summary = evaluate_ari(df, df_clustered)
 print(summary)
