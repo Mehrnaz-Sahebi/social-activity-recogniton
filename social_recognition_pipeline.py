@@ -98,11 +98,21 @@ elif conf.RUN_MODE == "test":
         dataset = SocialCADDataset(
             datahelper, num_frames=conf.CAD_NUM_FRAMES_PER_CLIP, transform=transform
         )
-    elif conf.SOCIAL_GROUPS == "detected":
+    elif conf.BOUNDING_BOXES == "ground_truth" and conf.SOCIAL_GROUPS == "detected":
         datahelper = SocialCADDataHelper(
             paths.CAD_SEQUENCES_DIR,
             paths.SOCIAL_CAD_ANNOTATIONS_DIR,
-            csv_name="social_cad_annotations_with_clustering.csv",
+            csv_name="social_cad_annotations_with_clustering_gt.csv",
+            reload=False,
+        )
+        dataset = SocialCADDataset(
+            datahelper, num_frames=conf.CAD_NUM_FRAMES_PER_CLIP, transform=transform
+        )
+    elif conf.BOUNDING_BOXES == "detected" and conf.SOCIAL_GROUPS == "detected":
+        datahelper = SocialCADDataHelper(
+            paths.CAD_SEQUENCES_DIR,
+            paths.SOCIAL_CAD_ANNOTATIONS_DIR,
+            csv_name="social_cad_annotations_with_clustering_detected.csv",
             reload=False,
         )
         dataset = SocialCADDataset(
@@ -434,8 +444,6 @@ def compute_social_person_accuracy(batch, social_preds, social_group_orders):
                 gt_social = act - 1
                 pred_social = gid_to_pred.get(pred_gid, -1)
 
-                # If your dataset uses a different GT<->detected matching rule,
-                # change this equality check.
                 group_match = pred_gid == gt_gid
 
                 social_correct += int(group_match and pred_social == gt_social)
@@ -457,6 +465,57 @@ def compute_social_person_accuracy(batch, social_preds, social_group_orders):
     return social_correct, social_total
 
 
+# ============================================================
+#              SOCIAL mAP EVALUATION FUNCTION
+# ============================================================
+
+def calculate_social_map(det_records, fn_gt_counts, num_classes):
+    """
+    Computes Mean Average Precision (mAP) for social activity classes.
+    - det_records: List of dicts, each with:
+        {"score": float, "pred_class": int, "is_tp": bool}
+    - fn_gt_counts: Dict mapping class index to count of missed GT entities (FNs).
+    """
+    aps = []
+    for c in range(num_classes):
+        class_records = [r for r in det_records if r["pred_class"] == c]
+        class_records = sorted(class_records, key=lambda x: x["score"], reverse=True)
+
+        n_gt = sum(1 for r in class_records if r["is_tp"]) + fn_gt_counts.get(c, 0)
+        if n_gt == 0:
+            continue
+
+        tp_cumsum = 0
+        fp_cumsum = 0
+        precisions = []
+        recalls = []
+
+        for r in class_records:
+            if r["is_tp"]:
+                tp_cumsum += 1
+            else:
+                fp_cumsum += 1
+
+            precision = tp_cumsum / (tp_cumsum + fp_cumsum)
+            recall = tp_cumsum / n_gt
+            precisions.append(precision)
+            recalls.append(recall)
+
+        if not recalls:
+            aps.append(0.0)
+            continue
+
+        # 11-point Interpolated AP
+        ap = 0.0
+        for t in np.arange(0.0, 1.1, 0.1):
+            p_at_t = [p for p, r in zip(precisions, recalls) if r >= t]
+            ap += max(p_at_t) / 11.0 if p_at_t else 0.0
+
+        aps.append(ap)
+
+    return float(np.mean(aps)) if aps else 0.0
+
+
 def run_eval(loader, split_name, epoch_label):
     model.eval()
     person_correct = 0
@@ -468,6 +527,16 @@ def run_eval(loader, split_name, epoch_label):
     all_person_preds, all_person_labels = [], []
     all_social_preds, all_social_labels = [], []
     eval_sample_times = []
+
+    # Check for the requested third option: detected BBs + detected groups + testing mode
+    is_detected_social_eval = (
+        conf.BOUNDING_BOXES == "detected"
+        and conf.RUN_MODE == "test"
+        and conf.SOCIAL_GROUPS == "detected"
+    )
+
+    det_records = []
+    fn_gt_counts = Counter()
 
     with torch.no_grad():
         for batch in loader:
@@ -524,6 +593,72 @@ def run_eval(loader, split_name, epoch_label):
             all_social_preds.append(social_preds.cpu().numpy())
             all_social_labels.append(social_labels.cpu().numpy())
 
+            # ============================================================
+            #             SOCIAL mAP EVALUATION DATA COLLECTION
+            # ============================================================
+            if is_detected_social_eval:
+                group_offset = 0
+                for gt_ids_raw, pred_ids_raw, social_acts_raw, ordered_group_ids, det_scores_raw in zip(
+                    batch["batch_group_ids_list"],
+                    batch["batch_predicted_group_ids_list"],
+                    batch["batch_social_activities_list"],
+                    social_group_orders,
+                    batch["batch_scores_list"],
+                ):
+                    gid_to_pred = {
+                        gid: int(social_preds[group_offset + i].item())
+                        for i, gid in enumerate(ordered_group_ids)
+                    }
+                    group_offset += len(ordered_group_ids)
+
+                    # Keep track of matched GT IDs to identify missed targets (FNs)
+                    matched_gt_gids = set()
+
+                    for gt_gid_t, pred_gid_t, act_t, score_t in zip(
+                        gt_ids_raw, pred_ids_raw, social_acts_raw, det_scores_raw
+                    ):
+                        gt_gid = int(gt_gid_t.item())
+                        pred_gid = int(pred_gid_t.item())
+                        act = int(act_t.item())
+                        score = float(score_t.item())
+
+                        if act <= 0:
+                            continue
+
+                        gt_social = act - 1
+
+                        # Skip background prediction slots or unmatched proposals
+                        if pred_gid <= 0:
+                            if gt_gid > 0:
+                                fn_gt_counts[gt_social] += 1
+                            continue
+
+                        pred_social = gid_to_pred.get(pred_gid, -1)
+                        if pred_social == -1:
+                            continue
+
+                        # Correct matching rule: both group assignments must match and action prediction is correct
+                        group_match = (pred_gid == gt_gid) and (gt_gid > 0)
+                        is_tp = group_match and (pred_social == gt_social)
+
+                        det_records.append({
+                            "score": score,
+                            "pred_class": pred_social,
+                            "is_tp": is_tp
+                        })
+
+                        if is_tp:
+                            matched_gt_gids.add(gt_gid)
+
+                    # Compute FNs for GT groups completely missed in this batch item
+                    for gt_gid_t, act_t in zip(gt_ids_raw, social_acts_raw):
+                        gt_gid = int(gt_gid_t.item())
+                        act = int(act_t.item())
+                        if gt_gid <= 0 or act <= 0:
+                            continue
+                        if gt_gid not in matched_gt_gids:
+                            fn_gt_counts[act - 1] += 1
+
     np.savez(
         os.path.join(predictions_dir, f"{split_name}_{epoch_label}.npz"),
         person_preds=np.concatenate(all_person_preds),
@@ -533,7 +668,8 @@ def run_eval(loader, split_name, epoch_label):
     )
 
     time_stats = summarize_sample_times(eval_sample_times)
-    return {
+
+    metrics = {
         f"{split_name}_person_loss": person_loss_sum / len(loader),
         f"{split_name}_person_acc": person_correct / person_total if person_total > 0 else 0.0,
         f"{split_name}_social_loss": social_loss_sum / len(loader),
@@ -545,6 +681,12 @@ def run_eval(loader, split_name, epoch_label):
         f"{split_name}_sample_time_max_sec": time_stats["max_sample_time_sec"],
         f"{split_name}_sample_time_std_sec": time_stats["std_sample_time_sec"],
     }
+
+    if is_detected_social_eval:
+        social_map = calculate_social_map(det_records, fn_gt_counts, num_classes=NUM_SOCIAL_CLASSES)
+        metrics[f"{split_name}_social_mAP"] = social_map
+
+    return metrics
 
 
 # ============================================================
@@ -898,7 +1040,7 @@ elif conf.RUN_MODE == "test":
 
     test_results = run_eval(test_loader, "test", "final")
 
-    with open(os.path.join(logs_dir, f"test_results_{conf.SOCIAL_GROUPS}.json"), "w") as f:
+    with open(os.path.join(logs_dir, f"test_results_social_{conf.SOCIAL_GROUPS}_bb_{conf.BOUNDING_BOXES}.json"), "w") as f:
         json.dump(test_results, f, indent=4)
 
     print(f"\n{'=' * 60}")
@@ -909,6 +1051,8 @@ elif conf.RUN_MODE == "test":
     print(
         f"  Social acc: {test_results['test_social_acc']:.4f}  loss: {test_results['test_social_loss']:.4f}"
     )
+    if "test_social_mAP" in test_results:
+        print(f"  Social mAP: {test_results['test_social_mAP']:.4f}")
     print(
         f"  Time/sample Test: "
         f"min={test_results['test_sample_time_min_sec']:.6f}s  "
