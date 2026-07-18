@@ -67,17 +67,19 @@ def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
 
 
 
+# run_zone_clustering: preserve GT group_id, write DBSCAN into predicted_group_id
 def run_zone_clustering(df, ratio=1.5):
     df = df.copy()
 
     cols_to_keep = ["sequence", "frame", "x1", "y1", "x2", "y2", "group_id"]
     if "img_width" in df.columns and "img_height" in df.columns:
-        cols_to_keep = cols_to_keep + ["img_width", "img_height"]
+        cols_to_keep += ["img_width", "img_height"]
     if "score" in df.columns:
-        cols_to_keep = cols_to_keep + ["score"]
+        cols_to_keep += ["score"]
     df = df[cols_to_keep]
 
-    df["group_id"] = -1
+    # DO NOT overwrite group_id — preserve ground truth
+    df["predicted_group_id"] = -1  # <-- new column for DBSCAN output
 
     df["x1"] = df["x1"] / 100.0 * df["img_width"]
     df["y1"] = df["y1"] / 100.0 * df["img_height"]
@@ -91,7 +93,7 @@ def run_zone_clustering(df, ratio=1.5):
         labels = zone_based_dbscan(frame_df, ratio=ratio)
         elapsed = time.perf_counter() - start
 
-        df.loc[frame_df.index, "group_id"] = labels.values
+        df.loc[frame_df.index, "predicted_group_id"] = labels.values  # <-- write here
 
         timing_records.append({
             "sequence": seq,
@@ -103,50 +105,32 @@ def run_zone_clustering(df, ratio=1.5):
     timing_df = pd.DataFrame(timing_records)
 
     if timing_df.empty:
-        timing_summary = {
-            "n_samples": 0,
-            "total_time_sec": np.nan,
-            "mean_time_sec": np.nan,
-            "median_time_sec": np.nan,
-            "min_time_sec": np.nan,
-            "max_time_sec": np.nan,
-            "std_time_sec": np.nan
-        }
+        timing_summary = {k: np.nan for k in ["total_time_sec","mean_time_sec","median_time_sec","min_time_sec","max_time_sec","std_time_sec"]}
+        timing_summary["n_samples"] = 0
     else:
+        t = timing_df["time_sec"]
         timing_summary = {
             "n_samples": len(timing_df),
-            "total_time_sec": timing_df["time_sec"].sum(),
-            "mean_time_sec": timing_df["time_sec"].mean(),
-            "median_time_sec": timing_df["time_sec"].median(),
-            "min_time_sec": timing_df["time_sec"].min(),
-            "max_time_sec": timing_df["time_sec"].max(),
-            "std_time_sec": timing_df["time_sec"].std()
+            "total_time_sec": t.sum(), "mean_time_sec": t.mean(),
+            "median_time_sec": t.median(), "min_time_sec": t.min(),
+            "max_time_sec": t.max(), "std_time_sec": t.std()
         }
 
     return df, timing_df, timing_summary
 
 
+
+# evaluate_ari: accept predicted_group_id column from df_clustered
 def evaluate_ari(ground_truth_df, predicted_df):
-    required_cols = {"sequence", "frame", "group_id"}
-
-    if not required_cols.issubset(ground_truth_df.columns):
-        raise ValueError(f"ground_truth_df must contain columns: {required_cols}")
-
-    if not required_cols.issubset(predicted_df.columns):
-        raise ValueError(f"predicted_df must contain columns: {required_cols}")
-
     gt = ground_truth_df[["sequence", "frame", "group_id"]].copy()
-    pred = predicted_df[["sequence", "frame", "group_id"]].copy()
+    # support both column names
+    pred_col = "predicted_group_id" if "predicted_group_id" in predicted_df.columns else "group_id"
+    pred = predicted_df[["sequence", "frame", pred_col]].copy()
 
     gt = gt.rename(columns={"group_id": "true_group_id"})
-    pred = pred.rename(columns={"group_id": "pred_group_id"})
+    pred = pred.rename(columns={pred_col: "pred_group_id"})
 
-    merged = gt.merge(
-        pred,
-        left_index=True,
-        right_index=True,
-        suffixes=("_gt", "_pred")
-    )
+    merged = gt.merge(pred, left_index=True, right_index=True, suffixes=("_gt", "_pred"))
 
     if not (
         (merged["sequence_gt"] == merged["sequence_pred"]).all()
@@ -158,43 +142,23 @@ def evaluate_ari(ground_truth_df, predicted_df):
     merged["frame"] = merged["frame_gt"]
 
     frame_scores = []
-
     for (seq, frame), frame_df in merged.groupby(["sequence", "frame"]):
         if len(frame_df) < 2:
             continue
-
-        true_labels = frame_df["true_group_id"].to_numpy()
-        pred_labels = frame_df["pred_group_id"].to_numpy()
-
-        ari = adjusted_rand_score(true_labels, pred_labels)
-
-        frame_scores.append({
-            "sequence": seq,
-            "frame": frame,
-            "n_pedestrians": len(frame_df),
-            "ari": ari
-        })
+        ari = adjusted_rand_score(frame_df["true_group_id"].to_numpy(), frame_df["pred_group_id"].to_numpy())
+        frame_scores.append({"sequence": seq, "frame": frame, "n_pedestrians": len(frame_df), "ari": ari})
 
     frame_results = pd.DataFrame(frame_scores)
-
     if frame_results.empty:
-        summary = {
-            "frames_evaluated": 0,
-            "mean_ari": np.nan,
-            "median_ari": np.nan,
-            "min_ari": np.nan,
-            "max_ari": np.nan
-        }
+        summary = {"frames_evaluated": 0, "mean_ari": np.nan, "median_ari": np.nan, "min_ari": np.nan, "max_ari": np.nan}
     else:
         summary = {
             "frames_evaluated": len(frame_results),
-            "mean_ari": frame_results["ari"].mean(),
-            "median_ari": frame_results["ari"].median(),
-            "min_ari": frame_results["ari"].min(),
-            "max_ari": frame_results["ari"].max()
+            "mean_ari": frame_results["ari"].mean(), "median_ari": frame_results["ari"].median(),
+            "min_ari": frame_results["ari"].min(), "max_ari": frame_results["ari"].max()
         }
-
     return frame_results, summary
+
 
 
 def match_predicted_to_true_labels(true_labels, pred_labels):
@@ -223,12 +187,10 @@ def match_predicted_to_true_labels(true_labels, pred_labels):
     return mapping
 
 
+# apply_hungarian_matching: fix df_clustered -> predicted_df, use predicted_group_id
 def apply_hungarian_matching(ground_truth_df, predicted_df):
     has_detection_type = "detection_type" in ground_truth_df.columns
-    if has_detection_type:
-        matched = df_clustered["predicted_group_id"].astype(float).copy()
-    else:
-        matched = df_clustered["predicted_group_id"].copy()
+    matched = predicted_df["predicted_group_id"].astype(float).copy()  # <-- fixed
 
     for (seq, frame), idx in ground_truth_df.groupby(["sequence", "frame"]).groups.items():
         if has_detection_type:
@@ -243,18 +205,19 @@ def apply_hungarian_matching(ground_truth_df, predicted_df):
 
         if len(match_idx) > 0:
             true_labels = ground_truth_df.loc[match_idx, "group_id"].to_numpy()
-            pred_labels = predicted_df.loc[match_idx, "group_id"].to_numpy()
+            pred_labels = predicted_df.loc[match_idx, "predicted_group_id"].to_numpy()  # <-- fixed
 
             mapping = match_predicted_to_true_labels(true_labels, pred_labels)
             matched.loc[match_idx] = [mapping[p] for p in pred_labels]
 
         if len(fp_idx) > 0:
-            matched.loc[fp_idx] = -1
+            matched.loc[fp_idx] = -1.0
 
         if len(fn_idx) > 0:
-            matched.loc[fn_idx] = ground_truth_df.loc[fn_idx, "group_id"].values
+            matched.loc[fn_idx] = ground_truth_df.loc[fn_idx, "group_id"].values.astype(float)
 
     return matched
+
 
 datahelper = None
 if conf.BOUNDING_BOXES == "ground_truth":
