@@ -225,7 +225,7 @@ def match_predicted_to_true_labels(true_labels, pred_labels):
 
 def apply_hungarian_matching(ground_truth_df, predicted_df):
     has_detection_type = "detection_type" in ground_truth_df.columns
-    if has_detection_type
+    if has_detection_type:
         matched = df_clustered["predicted_group_id"].astype(float).copy()
     else:
         matched = df_clustered["predicted_group_id"].copy()
