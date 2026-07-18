@@ -50,10 +50,10 @@ NUM_EPOCHS = 100
 
 
 ## training
-# MODEL_ARCHITECTURE = "base"
+MODEL_ARCHITECTURE = "base"
 # MODEL_ARCHITECTURE = "with_self_attention"
 # MODEL_ARCHITECTURE = "with_gat"
-MODEL_ARCHITECTURE = "social"
+# MODEL_ARCHITECTURE = "social"
 
 
 WEIGHT_DECAY = 1e-4
