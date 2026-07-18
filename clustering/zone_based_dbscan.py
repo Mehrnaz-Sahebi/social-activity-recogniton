@@ -1,4 +1,5 @@
 import os.path
+import time
 
 import pandas as pd
 import numpy as np
@@ -8,6 +9,7 @@ from social_cad_datahelper import SocialCADDataHelper
 from scipy.optimize import linear_sum_assignment
 
 from sklearn.metrics import adjusted_rand_score
+
 
 def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
     data = frame_df.copy()
@@ -82,16 +84,47 @@ def run_zone_clustering(df, ratio=1.5):
     df["x2"] = df["x2"] / 100.0 * df["img_width"]
     df["y2"] = df["y2"] / 100.0 * df["img_height"]
 
-    all_labels = {}
+    timing_records = []
 
     for (seq, frame), frame_df in df.groupby(["sequence", "frame"]):
+        start = time.perf_counter()
         labels = zone_based_dbscan(frame_df, ratio=ratio)
-
-        all_labels[frame_df.index.name] = labels
+        elapsed = time.perf_counter() - start
 
         df.loc[frame_df.index, "group_id"] = labels.values
 
-    return df
+        timing_records.append({
+            "sequence": seq,
+            "frame": frame,
+            "n_pedestrians": len(frame_df),
+            "time_sec": elapsed
+        })
+
+    timing_df = pd.DataFrame(timing_records)
+
+    if timing_df.empty:
+        timing_summary = {
+            "n_samples": 0,
+            "total_time_sec": np.nan,
+            "mean_time_sec": np.nan,
+            "median_time_sec": np.nan,
+            "min_time_sec": np.nan,
+            "max_time_sec": np.nan,
+            "std_time_sec": np.nan
+        }
+    else:
+        timing_summary = {
+            "n_samples": len(timing_df),
+            "total_time_sec": timing_df["time_sec"].sum(),
+            "mean_time_sec": timing_df["time_sec"].mean(),
+            "median_time_sec": timing_df["time_sec"].median(),
+            "min_time_sec": timing_df["time_sec"].min(),
+            "max_time_sec": timing_df["time_sec"].max(),
+            "std_time_sec": timing_df["time_sec"].std()
+        }
+
+    return df, timing_df, timing_summary
+
 
 def evaluate_ari(ground_truth_df, predicted_df):
     required_cols = {"sequence", "frame", "group_id"}
@@ -203,15 +236,16 @@ def apply_hungarian_matching(ground_truth_df, predicted_df):
     return matched
 
 
-
 datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
 df = datahelper.annotations
 df_copy = df.copy()
 
-df_clustered = run_zone_clustering(df_copy, ratio=1.2)
+df_clustered, timing_df, timing_summary = run_zone_clustering(df_copy, ratio=1.2)
 print(df_clustered.head())
 print(df_clustered[['sequence', 'frame', 'group_id']])
 print(df[['sequence', 'frame', 'group_id']])
+
+print("Timing summary:", timing_summary)
 
 matched_group_id = apply_hungarian_matching(df, df_clustered)
 
@@ -219,6 +253,8 @@ df_out = df.copy()
 df_out["predicted_group_id"] = matched_group_id.values
 
 df_out.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "social_cad_annotations_with_clustering.csv"), index=False)
+
+timing_df.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "clustering_timing.csv"), index=False)
 
 frame_results, summary = evaluate_ari(df, df_clustered)
 print(summary)
