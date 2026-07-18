@@ -4,6 +4,8 @@ import time
 import pandas as pd
 import numpy as np
 from sklearn.cluster import DBSCAN
+
+import conf
 import paths
 from social_cad_datahelper import SocialCADDataHelper
 from scipy.optimize import linear_sum_assignment
@@ -225,18 +227,39 @@ def match_predicted_to_true_labels(true_labels, pred_labels):
 
 def apply_hungarian_matching(ground_truth_df, predicted_df):
     matched = predicted_df["group_id"].copy()
+    has_detection_type = "detection_type" in ground_truth_df.columns
 
     for (seq, frame), idx in ground_truth_df.groupby(["sequence", "frame"]).groups.items():
-        true_labels = ground_truth_df.loc[idx, "group_id"].to_numpy()
-        pred_labels = predicted_df.loc[idx, "group_id"].to_numpy()
+        if has_detection_type:
+            det_type = ground_truth_df.loc[idx, "detection_type"]
+            fp_idx = det_type[det_type == "FP"].index
+            fn_idx = det_type[det_type == "FN"].index
+            match_idx = det_type[~det_type.isin(["FP", "FN"])].index
+        else:
+            fp_idx = pd.Index([])
+            fn_idx = pd.Index([])
+            match_idx = idx
 
-        mapping = match_predicted_to_true_labels(true_labels, pred_labels)
-        matched.loc[idx] = [mapping[p] for p in pred_labels]
+        if len(match_idx) > 0:
+            true_labels = ground_truth_df.loc[match_idx, "group_id"].to_numpy()
+            pred_labels = predicted_df.loc[match_idx, "group_id"].to_numpy()
+
+            mapping = match_predicted_to_true_labels(true_labels, pred_labels)
+            matched.loc[match_idx] = [mapping[p] for p in pred_labels]
+
+        if len(fp_idx) > 0:
+            matched.loc[fp_idx] = -1
+
+        if len(fn_idx) > 0:
+            matched.loc[fn_idx] = ground_truth_df.loc[fn_idx, "group_id"].values
 
     return matched
 
-
-datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, reload=True)
+datahelper = None
+if conf.BOUNDING_BOXES == "ground_truth":
+    datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, csv_name="social_cad_annotations.csv", reload=True)
+elif conf.BOUNDING_BOXES == "detected":
+    datahelper = SocialCADDataHelper(sequences_dir=paths.CAD_SEQUENCES_DIR, annotations_dir=paths.SOCIAL_CAD_ANNOTATIONS_DIR, csv_name="social_cad_annotations_with_detection.csv", reload=False)
 df = datahelper.annotations
 df_copy = df.copy()
 
@@ -252,7 +275,10 @@ matched_group_id = apply_hungarian_matching(df, df_clustered)
 df_out = df.copy()
 df_out["predicted_group_id"] = matched_group_id.values
 
-df_out.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "social_cad_annotations_with_clustering.csv"), index=False)
+if conf.BOUNDING_BOXES == "ground_truth":
+    df_out.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "social_cad_annotations_with_clustering_gt.csv"), index=False)
+elif conf.BOUNDING_BOXES == "detected":
+    df_out.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "social_cad_annotations_with_clustering_detected.csv"), index=False)
 
 timing_df.to_csv(os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "clustering_timing.csv"), index=False)
 
