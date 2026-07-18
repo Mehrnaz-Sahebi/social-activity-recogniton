@@ -19,7 +19,7 @@ class SocialActivityRecognitionModel(nn.Module):
         dropout=conf.DROPOUT,
     ):
         super().__init__()
-
+        self.num_social_classes = num_social_classes
         self.i3d_feature_extractor = I3DFeatureExtractor()
         self.person_extract = PersonFeatureExtractor(
             use_self_attention=True,
@@ -142,7 +142,7 @@ class SocialActivityRecognitionModel(nn.Module):
         if pooled_group_feats.size(0) == 0:
             group_logits = torch.empty(
                 0,
-                self.group_clf.fc.out_features,
+                self.num_social_classes,
                 device=person_feats.device,
             )
             return person_logits, group_logits
