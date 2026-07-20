@@ -161,8 +161,8 @@ def build_model():
                                           num_group_classes=NUM_GROUP_CLASSES).to(device)
     else:
         raise ValueError(f"Invalid model architecture: {conf.MODEL_ARCHITECTURE}")
-    # for p in m.i3d_feature_extractor.parameters():
-    #     p.requires_grad = False
+    for p in m.i3d_feature_extractor.parameters():
+        p.requires_grad = False
     return m
 
 # ============================================================
