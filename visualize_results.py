@@ -111,6 +111,15 @@ def visualize_prediction(model, dataset, sequence, frame=None, device="cuda", sa
     # --------------------------------------------------
     boxes_np = sample["annotations"]["boxes"].cpu().numpy()
 
+    # Keep only detections with score > 0.15
+    if "scores" in sample["annotations"]:
+        scores_np = sample["annotations"]["scores"].cpu().numpy()
+        keep = scores_np > 0.15
+
+        boxes_np = boxes_np[keep]
+        person_preds = person_preds[keep]
+        gt_person = gt_person[keep]
+
     for i, box in enumerate(boxes_np):
         x1, y1, x2, y2 = box
 
@@ -236,7 +245,7 @@ img = visualize_prediction(
     model=model,
     dataset=dataset,
     sequence=35,
-    frame=28155,
+    frame=28185,
     device=device,
     save_path="volleyball_vis.png"
 )
