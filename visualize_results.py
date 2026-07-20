@@ -43,7 +43,7 @@ def visualize_prediction(model, dataset, sequence, frame=None, device="cuda", sa
 
     if frame is None:
         # Volleyball: use first clip of the sequence
-        idx = clips[clips.sequence == sequence].index[0]
+        idx = clips[(clips.sequence == sequence) & (clips.frame == frame)].index[0]
     else:
         # CAD: use exact (sequence, frame)
         idx = clips[(clips.sequence == sequence) & (clips.frame == frame)].index[0]
@@ -235,8 +235,8 @@ model.eval()
 img = visualize_prediction(
     model=model,
     dataset=dataset,
-    sequence=28155,
-    frame=None,
+    sequence=35,
+    frame=28155,
     device=device,
     save_path="volleyball_vis.png"
 )
