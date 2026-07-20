@@ -97,14 +97,15 @@ def visualize_prediction(model, dataset, sequence, frame=None, device="cuda", sa
     # --------------------------------------------------
     # Draw group prediction banner
     # --------------------------------------------------
+
+    print(group_pred, gt_group)
     correct_group = (group_pred == gt_group)
     banner_color = (0, 180, 0) if correct_group else (220, 0, 0)
-
-    cv2.rectangle(img, (0, 0), (w, 55), banner_color, -1)
     banner_text = f"Pred Group: {group_names[group_pred]} | GT: {group_names[gt_group]}"
-    cv2.putText(img, banner_text, (10, 35),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
 
+    cv2.rectangle(img, (0, 0), (w, 35), banner_color, -1)
+    cv2.putText(img, banner_text, (8, 23),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
     # --------------------------------------------------
     # Draw each person box and predicted label
     # --------------------------------------------------
@@ -133,14 +134,15 @@ def visualize_prediction(model, dataset, sequence, frame=None, device="cuda", sa
         gt_label = f"GT:{person_names[gt]}"
 
         # Background rectangle for text
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-        cv2.rectangle(img, (x1, y1 - 45), (x1 + max(tw, 120), y1), color, -1)
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
 
-        cv2.putText(img, label, (x1 + 3, y1 - 25),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
-        cv2.putText(img, gt_label, (x1 + 3, y1 - 5),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(img, (x1, y1 - 30), (x1 + max(tw, 80), y1), color, -1)
 
+        cv2.putText(img, label, (x1 + 2, y1 - 17),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
+
+        cv2.putText(img, gt_label, (x1 + 2, y1 - 3),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 255), 1, cv2.LINE_AA)
     # --------------------------------------------------
     # Save or return
     # --------------------------------------------------
@@ -150,9 +152,8 @@ def visualize_prediction(model, dataset, sequence, frame=None, device="cuda", sa
     return img
 
 
-RUN_ID    = conf.RESUME_RUN_ID
+RUN_ID = conf.RESUME_RUN_ID
 SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.DATASET, conf.MODEL_ARCHITECTURE, RUN_ID)
-
 
 if conf.DATASET == "CAD":
     TRAIN_SEQUENCES = conf.CAD_TRAIN_SEQUENCES
@@ -170,7 +171,7 @@ elif conf.DATASET == "volleyball":
 transform = T.Compose([
     T.Resize((224, 224)),
     T.ToTensor(),
-    T.Normalize(mean=[0.45]*3, std=[0.225]*3)
+    T.Normalize(mean=[0.45] * 3, std=[0.225] * 3)
 ])
 
 dataset = None
@@ -212,6 +213,8 @@ def build_model():
     for p in m.i3d_feature_extractor.parameters():
         p.requires_grad = False
     return m
+
+
 model = build_model()
 ckpt_path = os.path.join(SAVE_ROOT, "weights/phase2/final_model.pth")
 
@@ -221,18 +224,18 @@ model.load_state_dict(checkpoint["model"])
 
 model.eval()
 
+# img = visualize_prediction(
+#     model=model,
+#     dataset=dataset,
+#     sequence=29,
+#     frame=151,
+#     device=device,
+#     save_path="cad_vis.png"
+# )
 img = visualize_prediction(
     model=model,
     dataset=dataset,
-    sequence=12,
-    frame=351,
-    device=device,
-    save_path="cad_vis.png"
-)
-img = visualize_prediction(
-    model=model,
-    dataset=dataset,
-    sequence=18,
+    sequence=26340,
     frame=None,
     device=device,
     save_path="volleyball_vis.png"
