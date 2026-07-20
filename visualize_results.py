@@ -235,7 +235,7 @@ model.eval()
 img = visualize_prediction(
     model=model,
     dataset=dataset,
-    sequence=26340,
+    sequence=28155,
     frame=None,
     device=device,
     save_path="volleyball_vis.png"
