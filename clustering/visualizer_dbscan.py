@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import paths
 from social_cad_datahelper import SocialCADDataHelper
-from zone_based_dbscan import zone_based_dbscan
+from clustering.zone_based_dbscan import zone_based_dbscan
 
 
 def visualize_frame_clustering(

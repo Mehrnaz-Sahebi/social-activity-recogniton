@@ -7,7 +7,7 @@ import paths
 from social_cad_datahelper import SocialCADDataHelper
 
 # Import your zone-based K-Means
-from zone_based_kmeans import zone_based_kmeans
+from clustering.zone_based_kmeans import zone_based_kmeans
 
 
 def visualize_frame_clustering_kmeans(
