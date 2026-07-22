@@ -119,7 +119,6 @@ def choose_kmeans_k_elbow(frame_zone_df, max_k=4):
     return max_valid_k, inertias
 
 
-# zone_based_kmeans: now filters NaN/-1 bboxes before clustering, mirrors zone_based_dbscan
 def zone_based_kmeans(frame_df, fallback_zones=2, max_k=4):
     data = frame_df.copy()
 
@@ -173,7 +172,6 @@ def zone_based_kmeans(frame_df, fallback_zones=2, max_k=4):
     return result.reindex(frame_df.index), chosen_ks
 
 
-# run_zone_clustering: preserve GT group_id, write KMeans into predicted_group_id, add timing
 def run_zone_clustering(df, fallback_zones=2, max_k=4):
     df = df.copy()
 
@@ -184,8 +182,7 @@ def run_zone_clustering(df, fallback_zones=2, max_k=4):
         cols_to_keep += ["score"]
     df = df[cols_to_keep]
 
-    # DO NOT overwrite group_id — preserve ground truth
-    df["predicted_group_id"] = -1  # <-- new column for KMeans output
+    df["predicted_group_id"] = -1
 
     df["x1"] = df["x1"] / 100.0 * df["img_width"]
     df["y1"] = df["y1"] / 100.0 * df["img_height"]
@@ -200,7 +197,7 @@ def run_zone_clustering(df, fallback_zones=2, max_k=4):
         labels, chosen_ks = zone_based_kmeans(frame_df, fallback_zones=fallback_zones, max_k=max_k)
         elapsed = time.perf_counter() - start
 
-        df.loc[frame_df.index, "predicted_group_id"] = labels.values  # <-- write here
+        df.loc[frame_df.index, "predicted_group_id"] = labels.values
 
         timing_records.append({
             "sequence": seq,
@@ -241,7 +238,6 @@ def run_zone_clustering(df, fallback_zones=2, max_k=4):
     return df, timing_df, timing_summary, selected_k_df, avg_k
 
 
-# evaluate_ari: accept predicted_group_id column from df_clustered
 def evaluate_ari(ground_truth_df, predicted_df):
     gt = ground_truth_df[["sequence", "frame", "group_id"]].copy()
     # support both column names
@@ -291,13 +287,12 @@ def match_predicted_to_true_labels(true_labels, pred_labels):
 
     cost = np.zeros((len(pred_ids), len(true_ids)))
     for t, p in zip(true_labels, pred_labels):
-        cost[pred_idx[p], true_idx[t]] += 1  # overlap count
+        cost[pred_idx[p], true_idx[t]] += 1
 
-    row_ind, col_ind = linear_sum_assignment(-cost)  # maximize overlap
+    row_ind, col_ind = linear_sum_assignment(-cost)
 
     mapping = {pred_ids[r]: true_ids[c] for r, c in zip(row_ind, col_ind)}
 
-    # extra predicted clusters with no true counterpart (more pred clusters than true ones)
     next_id = (max(true_ids) + 1) if true_ids else 0
     for p in pred_ids:
         if p not in mapping:

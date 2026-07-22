@@ -66,8 +66,6 @@ def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
     return result.reindex(frame_df.index)
 
 
-
-# run_zone_clustering: preserve GT group_id, write DBSCAN into predicted_group_id
 def run_zone_clustering(df, ratio=1.5):
     df = df.copy()
 
@@ -78,8 +76,7 @@ def run_zone_clustering(df, ratio=1.5):
         cols_to_keep += ["score"]
     df = df[cols_to_keep]
 
-    # DO NOT overwrite group_id — preserve ground truth
-    df["predicted_group_id"] = -1  # <-- new column for DBSCAN output
+    df["predicted_group_id"] = -1
 
     df["x1"] = df["x1"] / 100.0 * df["img_width"]
     df["y1"] = df["y1"] / 100.0 * df["img_height"]
@@ -119,8 +116,6 @@ def run_zone_clustering(df, ratio=1.5):
     return df, timing_df, timing_summary
 
 
-
-# evaluate_ari: accept predicted_group_id column from df_clustered
 def evaluate_ari(ground_truth_df, predicted_df):
     gt = ground_truth_df[["sequence", "frame", "group_id"]].copy()
     # support both column names
@@ -171,13 +166,12 @@ def match_predicted_to_true_labels(true_labels, pred_labels):
 
     cost = np.zeros((len(pred_ids), len(true_ids)))
     for t, p in zip(true_labels, pred_labels):
-        cost[pred_idx[p], true_idx[t]] += 1  # overlap count
+        cost[pred_idx[p], true_idx[t]] += 1
 
-    row_ind, col_ind = linear_sum_assignment(-cost)  # maximize overlap
+    row_ind, col_ind = linear_sum_assignment(-cost)
 
     mapping = {pred_ids[r]: true_ids[c] for r, c in zip(row_ind, col_ind)}
 
-    # extra predicted clusters with no true counterpart (more pred clusters than true ones)
     next_id = (max(true_ids) + 1) if true_ids else 0
     for p in pred_ids:
         if p not in mapping:
@@ -187,7 +181,6 @@ def match_predicted_to_true_labels(true_labels, pred_labels):
     return mapping
 
 
-# apply_hungarian_matching: fix df_clustered -> predicted_df, use predicted_group_id
 def apply_hungarian_matching(ground_truth_df, predicted_df):
     has_detection_type = "detection_type" in ground_truth_df.columns
     matched = predicted_df["predicted_group_id"].astype(float).copy()  # <-- fixed
