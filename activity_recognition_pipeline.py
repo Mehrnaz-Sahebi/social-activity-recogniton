@@ -33,7 +33,6 @@ else:
     SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.DATASET, conf.MODEL_ARCHITECTURE, RUN_ID)
     os.makedirs(SAVE_ROOT, exist_ok=True)
 
-SAVE_MODEL_EPOCH  = conf.SAVE_MODEL_EPOCH
 ENABLE_CHECKPOINTS = conf.ENABLE_CHECKPOINTS
 
 print("\n=== STARTING ACTIVITY RECOGNITION TRAINING ===")
@@ -374,12 +373,12 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
             continue
 
         class_dets = [r for r in det_records if r["pred_class"] == c]
-        class_dets.sort(key=lambda r: r["score"], reverse=True)  # ADD — this is the fix
+        class_dets.sort(key=lambda r: r["score"], reverse=True)
 
         tp_cum = fp_cum = 0
         precisions, recalls = [], []
 
-        for r in class_dets:  # CHANGED: iterate sorted class_dets, not det_records
+        for r in class_dets:
             if not r["is_fp_box"] and r["gt_class"] == c:
                 tp_cum += 1
             else:
@@ -461,7 +460,7 @@ def run_eval(loader, split_name, epoch_label):
             sample_time = batch_elapsed / batch_size
             eval_sample_times.extend([sample_time] * batch_size)
 
-            # ─── FIX: Filter out invalid labels (e.g. -2 or negative values) for Loss/Accuracy ───
+            # Filter out invalid labels (e.g. -2 or negative values) for Loss/Accuracy ───
             valid_mask = person_labels >= 0
 
             if valid_mask.any():
@@ -687,15 +686,11 @@ if conf.RUN_MODE == "train":
     # PHASE 2: Retrain on train+val for best_epoch epochs
     # ────────────────────────────────────────────────────────
 
-    # ────────────────────────────────────────────────────────
-    # PHASE 2: Retrain on train+val for best_epoch epochs
-    # ────────────────────────────────────────────────────────
-
     print("\n" + "=" * 60)
     print(f"  PHASE 2: Final training for {best_epoch} epochs on train+val")
     print("=" * 60 + "\n")
 
-    # --- FIX: Re-initialize model and optimizer if NOT resuming an existing Phase 2 checkpoint ---
+    # Re-initialize model and optimizer if NOT resuming an existing Phase 2 checkpoint
     if resume_epoch == 0:
         print("Re-initializing model and optimizer to train from scratch for Phase 2...")
         model = build_model()  # Resets weights
@@ -704,13 +699,12 @@ if conf.RUN_MODE == "train":
         p2_best_acc = 0.0
         p2_batch_counter = 0
     else:
-        # Loaded from checkpoint in Section 5
+        # Loaded from checkpoint
         p2_best_acc = best_acc
         p2_batch_counter = batch_counter
 
     for epoch in range(resume_epoch, best_epoch):
 
-        # --- TRAIN on combined loader ---
         model.train()
         train_person_correct = train_person_total = 0
         train_person_loss_sum = 0.0

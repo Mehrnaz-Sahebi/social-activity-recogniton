@@ -13,7 +13,7 @@ import paths
 from volleyball_datahepler import VolleyballDataHelper
 from frcnn_dataset import VolleyballFRCNNDataset, collate_fn
 
-NUM_CLASSES = 2          # background + person
+NUM_CLASSES = 2
 NUM_EPOCHS = 20
 BATCH_SIZE = 4
 LR = 5e-4
@@ -36,7 +36,7 @@ def main():
     datahelper = VolleyballDataHelper(
         sequences_dir=paths.VOLLEYBALL_SEQUENCES_DIR,
         annotations_dir=paths.VOLLEYBALL_ANNOTATIONS_DIR,
-        reload=False,   # reuse cached CSV; set True if re-parsing needed
+        reload=False,
     )
 
     train_ds = VolleyballFRCNNDataset(datahelper, conf.VOLLEYBALL_TRAIN_SEQUENCES)

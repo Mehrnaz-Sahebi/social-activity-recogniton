@@ -40,7 +40,6 @@ class VolleyballFRCNNDataset(Dataset):
         w = float(rows["img_width"].iloc[0])
         h = float(rows["img_height"].iloc[0])
 
-        # de-normalize 0-100% -> absolute pixels
         x1 = (rows["x1"].values / 100.0) * w
         y1 = (rows["y1"].values / 100.0) * h
         x2 = (rows["x2"].values / 100.0) * w

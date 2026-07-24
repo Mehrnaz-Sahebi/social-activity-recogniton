@@ -3,9 +3,6 @@ import pandas as pd
 import cv2
 import logging
 
-import conf
-import paths
-
 logging.basicConfig(level=logging.INFO)
 
 cols = [
@@ -25,31 +22,6 @@ GROUP_LABEL_NAMES = [
 ]
 
 class SocialCADDataHelper:
-    """
-        SocialCADDataHelper
-
-        A utility class for reading Social-CAD video sequences and their associated
-        per-frame annotations. Handles reading raw annotation text files, converting
-        them into a DataFrame, preprocessing images, and providing
-        easy access to frame-level or sequence-level data.
-
-        Parameters
-        ----------
-        sequences_dir : str
-            Directory containing video sequence folders (e.g., seq01/, seq02/).
-        annotations_dir : str
-            Directory containing annotation files (*.txt) and/or the exported CSV.
-        reload : bool, optional
-            If True, annotation text files are parsed and a new CSV is generated.
-            If False, annotations are loaded from the saved CSV.
-
-        Attributes
-        ----------
-        annotations : dict
-            dataframe with the columns which are configured in conf.py + a column for sequence id named "sequence"
-        sequences : list
-            List of available sequence IDs.
-    """
 
     def __init__(self, sequences_dir, annotations_dir, csv_name="social_cad_annotations.csv", reload=True):
 
@@ -200,28 +172,6 @@ class SocialCADDataHelper:
         return frames_paths
 
     def preprocess_annotation(self, df):
-        """
-        Full preprocessing of a single sequence's annotations.
-
-        Steps:
-            - fix dtypes
-            - remove frames where action == 1 (N/A class)
-              and remove all rows with the same (sequence, frame)
-            - remove frames where any coordinate < 0
-              and remove all rows with the same (sequence, frame)
-            - shift remaining action classes: 2→1, 3→2, ..., 6→5
-            - rescale x1, y1, x2, y2 to [0, 100] per sequence using image size
-
-        Parameters
-        ----------
-        df : pandas.DataFrame
-            Raw annotations for one sequence.
-
-        Returns
-        -------
-        pandas.DataFrame
-            Cleaned and normalized annotation DataFrame.
-        """
 
         df = df.copy()
 
@@ -356,21 +306,8 @@ class SocialCADDataHelper:
         logging.info("========================================")
 
     def get_bbox_width_stats_per_sequence(self):
-        """
-        Compute min and max bounding-box width for each sequence.
-
-        Returns
-        -------
-        pandas.DataFrame
-            Columns:
-            - sequence
-            - min_width
-            - max_width
-        """
-
         df = self.annotations.copy()
 
-        # compute bbox width
         df["bbox_width"] = df["x2"] - df["x1"]
 
         stats = (

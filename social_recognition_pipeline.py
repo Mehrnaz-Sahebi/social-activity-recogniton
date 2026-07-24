@@ -34,7 +34,6 @@ else:
     SAVE_ROOT = os.path.join(paths.RUNS_DIR, conf.DATASET, conf.MODEL_ARCHITECTURE, RUN_ID)
     os.makedirs(SAVE_ROOT, exist_ok=True)
 
-SAVE_MODEL_EPOCH = conf.SAVE_MODEL_EPOCH
 ENABLE_CHECKPOINTS = conf.ENABLE_CHECKPOINTS
 
 print("\n=== STARTING ACTIVITY RECOGNITION TRAINING ===")
@@ -52,7 +51,7 @@ print("--------------------------------------------------------------\n")
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # ============================================================
-#          2. SPECIFY TRAIN AND TEST SEQUENCES
+#          1. SPECIFY TRAIN AND TEST SEQUENCES
 # ============================================================
 
 TRAIN_SEQUENCES = conf.CAD_TRAIN_SEQUENCES
@@ -66,7 +65,7 @@ print(f"Validation sequences: {VALIDATION_SEQUENCES}")
 print(f"Test sequences: {TEST_SEQUENCES}\n")
 
 # ============================================================
-#                  3. LOAD DATASET
+#                  2. LOAD DATASET
 # ============================================================
 
 transform = T.Compose(
@@ -170,7 +169,7 @@ def build_model():
 
 
 # ============================================================
-#                  4. TRAIN/VAL/TEST SPLIT
+#                  3. TRAIN/VAL/TEST SPLIT
 # ============================================================
 
 train_indices, val_indices, test_indices = [], [], []
@@ -267,7 +266,7 @@ elif conf.RUN_MODE == "test":
     )
 
 # ============================================================
-#                  5. MODEL SETUP
+#                  4. MODEL SETUP
 # ============================================================
 
 model = build_model()
@@ -505,7 +504,6 @@ def calculate_social_map(det_records, fn_gt_counts, num_classes):
             aps.append(0.0)
             continue
 
-        # 11-point Interpolated AP
         ap = 0.0
         for t in np.arange(0.0, 1.1, 0.1):
             p_at_t = [p for p, r in zip(precisions, recalls) if r >= t]
@@ -528,7 +526,6 @@ def run_eval(loader, split_name, epoch_label):
     all_social_preds, all_social_labels = [], []
     eval_sample_times = []
 
-    # Check for the requested third option: detected BBs + detected groups + testing mode
     is_detected_social_eval = (
         conf.BOUNDING_BOXES == "detected"
         and conf.RUN_MODE == "test"
@@ -690,7 +687,7 @@ def run_eval(loader, split_name, epoch_label):
 
 
 # ============================================================
-#                  6. TRAINING LOOP
+#                  5. TRAINING LOOP
 # ============================================================
 
 if conf.RUN_MODE == "train":
@@ -1023,7 +1020,7 @@ if conf.RUN_MODE == "train":
     print(f"{'=' * 60}\n")
 
 # ============================================================
-#                  6b. TEST LOOP
+#                  7. TEST LOOP
 # ============================================================
 
 elif conf.RUN_MODE == "test":

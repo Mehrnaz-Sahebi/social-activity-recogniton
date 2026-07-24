@@ -23,18 +23,7 @@ ACTIVITY_LABELS = {
 class VolleyballDataHelper:
 
     def __init__(self, sequences_dir, annotations_dir, csv_name="volleyball_annotations.csv", reload=True):
-        """
-        Parameters
-        ----------
-        sequences_dir : str
-            Root directory containing sequence folders (0/, 1/, ..., 54/)
-        annotations_dir : str
-            Directory where the processed CSV will be saved
-        csv_name : str
-            Name of the processed CSV file
-        reload : bool
-            If True, re-parse raw annotation files. If False, load from CSV.
-        """
+
         self.sequences_dir = sequences_dir
         self.csv_path = os.path.join(annotations_dir, csv_name)
         self.annotations = None

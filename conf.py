@@ -76,12 +76,9 @@ DROPOUT = 0.5
 NUM_SELF_ATTENTION_HEADS = 1
 NUM_GAT_HEADS = 8
 
-# SAVE_MODEL_EVERY = 1000    # save every N training batches
-SAVE_MODEL_EPOCH = True       # save at end of epoch
 ENABLE_CHECKPOINTS = False     # turn ON/OFF model saving
-N_FOLDS = 5
 # --- Resume config ---
 # Set RESUME_RUN_ID to an existing run ID to resume, or None to start fresh.
 # START_EPOCH: 1-based. Only applies to START_FOLD; later folds start from epoch 0.
 RESUME_RUN_ID = None
-START_EPOCH   = 1      # 1-based, only used when resuming mid-fold
+START_EPOCH   = 1    #1-based
