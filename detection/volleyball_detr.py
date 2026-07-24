@@ -1,8 +1,5 @@
-# run_detr_inference.py  (Volleyball)
-
 import json
 import os
-import re
 import time
 
 import pandas as pd
@@ -269,14 +266,13 @@ def main():
                 hull       = None
                 court_mask = None
 
-            # ── Timed region: preprocessing + inference ──
             inputs = processor(images=img_pil, return_tensors="pt").to(DEVICE)
             with torch.no_grad():
                 outputs = model(**inputs)
             if DEVICE == "cuda":
                 torch.cuda.synchronize()
             per_image_times.append(time.perf_counter() - t0)
-            # ─────────────────────────────────────────────
+
 
             target_sizes = torch.tensor([[img_h, img_w]], device=DEVICE)
             results = processor.post_process_object_detection(

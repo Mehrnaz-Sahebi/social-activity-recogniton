@@ -1,5 +1,3 @@
-# run_faster_rcnn_inference.py
-
 import os
 import re
 import json

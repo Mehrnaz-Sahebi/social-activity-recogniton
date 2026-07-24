@@ -1,5 +1,3 @@
-# run_detr_inference.py
-
 import json
 import os
 import re
@@ -256,7 +254,6 @@ def main():
     print(f"  Max/image  : {max_time  * 1000:.2f} ms")
     print(f"  FPS        : {fps:.2f}")
 
-    # ── JSON export ──
     json_out = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
     report = {
         "configuration": {

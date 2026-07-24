@@ -48,9 +48,11 @@ class I3DFeatureExtractor(nn.Module):
 
         # Mixed‑4f should now be populated
         B, C4, T4, H4, W4 = self.feat_4f.shape
-        # print(self.feat_4f.shape)
-        # print(self.feat_5c.shape)
+        print(self.feat_4f.shape)
+        print(self.feat_5c.shape)
         center = T4 // 2
+        print(center)
+        print(T4)
 
         fine_center_frame = self.feat_4f[:, :, center, :, :]  # (B, C4, H4, W4)
 

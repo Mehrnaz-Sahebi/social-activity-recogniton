@@ -1,5 +1,3 @@
-# run_yolo_inference.py
-
 import os
 import re
 import numpy as np
@@ -79,7 +77,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 
             matched_gt = set()
 
-            # Process detections
             for _, det in dets.iterrows():
                 det_box = [det.x1, det.y1, det.x2, det.y2]
                 best_iou, best_idx = 0.0, -1
@@ -93,7 +90,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 
                 is_tp = best_iou >= iou_thresh and best_idx != -1
 
-                # record score + tp/fp flag for PR curve
                 all_scores.append(det.score)
                 all_tp_flags.append(1 if is_tp else 0)
 
@@ -138,7 +134,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                     })
                     total_fp += 1
 
-            # FN: unmatched GT boxes
             for i, gt_row in gt_rows.iterrows():
                 if gt_rows.index.get_loc(i) not in matched_gt:
                     all_records.append({
@@ -156,7 +151,7 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         "img_width": gt_row["img_width"],
                         "img_height": gt_row["img_height"],
                         "detection_type": "FN",
-                        "score": np.nan,  # ADD — no detection, no score
+                        "score": np.nan,
                     })
                     total_fn += 1
 
@@ -262,7 +257,6 @@ def main():
 
     metrics, eval_df = evaluate(df, datahelper)
 
-    # Apply datahelper post-processing
     na_mask = eval_df["action"] == 0
     if na_mask.any():
         bad_frames = eval_df.loc[na_mask, ["sequence", "frame"]].drop_duplicates()
@@ -271,7 +265,6 @@ def main():
         keep_mask = ~full_index.isin(bad_frame_index)
         eval_df = eval_df.loc[keep_mask].reset_index(drop=True)
 
-    # Save the enriched eval_df instead of df
     out_path_eval = os.path.join(paths.SOCIAL_CAD_ANNOTATIONS_DIR, "social_cad_annotations_with_detection.csv")
     eval_df.to_csv(out_path_eval, index=False)
     print(f"\nEnriched detections (TP/FP/FN) → {out_path_eval}")

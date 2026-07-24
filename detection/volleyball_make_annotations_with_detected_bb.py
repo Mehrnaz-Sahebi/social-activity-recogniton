@@ -32,7 +32,7 @@ IOU_EVAL_THRESH      = 0.5
 # ──────────────────────────────────────────────
 
 def transform(img_pil):
-    return F.to_tensor(img_pil)  # PIL -> float tensor scaled to [0,1]; model handles normalization/resize internally
+    return F.to_tensor(img_pil)
 
 USE_COURT_FILTER  = False
 SAVE_DEBUG_IMAGES = True
@@ -158,7 +158,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 
             matched_gt = set()
 
-            # Process detections
             for _, det in dets.iterrows():
                 det_box = [det.x1, det.y1, det.x2, det.y2]
                 best_iou, best_idx = 0.0, -1
@@ -171,7 +170,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                         best_iou, best_idx = iou, i
 
                 if best_iou >= iou_thresh and best_idx != -1:
-                    # TP: use GT metadata + detection coordinates
                     matched_gt.add(best_idx)
                     gt_row = gt_rows.iloc[best_idx]
                     all_records.append({
@@ -190,7 +188,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                     all_scores.append(float(det.confidence_score))
                     all_tp_flags.append(1)
                 else:
-                    # FP: detection coordinates + metadata = -1
                     all_records.append({
                         "sequence": seq_id,
                         "frame": frame_id,
@@ -207,7 +204,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
                     all_scores.append(float(det.confidence_score))
                     all_tp_flags.append(0)
 
-            # FN: unmatched GT boxes
             for i, gt_row in gt_rows.iterrows():
                 if gt_rows.index.get_loc(i) not in matched_gt:
                     all_records.append({
@@ -266,7 +262,7 @@ def main():
 
     from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 
-    NUM_CLASSES = 2  # background + person
+    NUM_CLASSES = 2
     CHECKPOINT_PATH = os.path.join(paths.DETECTION_RESULTS_DIR, "frcnn_finetuned.pth")
 
     model = fasterrcnn_resnet50_fpn_v2(weights=None)
@@ -316,14 +312,13 @@ def main():
                 hull = None
                 court_mask = None
 
-            # ── Timed region: transform + inference ──
             img_tensor = transform(img_pil).to(device_str)
             with torch.no_grad():
                 outputs = model([img_tensor])[0]
             if device_str == "cuda":
                 torch.cuda.synchronize()
             per_image_times.append(time.perf_counter() - t0)
-            # ──────────────────────────────────────────
+
 
             boxes = outputs["boxes"].cpu()
             scores = outputs["scores"].cpu()
@@ -368,7 +363,6 @@ def main():
 
     metrics, eval_df = evaluate(df, datahelper)
 
-    # Save the enriched eval_df
     out_path_eval = os.path.join(paths.VOLLEYBALL_ANNOTATIONS_DIR, "volleyball_annotations_with_detection.csv")
     eval_df.to_csv(out_path_eval, index=False)
     print(f"\nEnriched detections (TP/FP/FN) → {out_path_eval}")

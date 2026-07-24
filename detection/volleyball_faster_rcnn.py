@@ -1,7 +1,4 @@
-# run_faster_rcnn_inference.py  (Volleyball)
-
 import os
-import re
 import json
 import time
 
@@ -58,7 +55,6 @@ def bottom_center(box):
 
 
 def get_court_hull(image):
-    """image : RGB numpy array"""
     hsv  = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
     mask = cv2.inRange(hsv, LOWER_PINK, UPPER_PINK)
 
@@ -271,14 +267,12 @@ def main():
                 hull       = None
                 court_mask = None
 
-            # ── Timed region: transform + inference (mirrors Faster R-CNN CAD timing) ──
             img_tensor = transform(img_pil).to(DEVICE)
             with torch.no_grad():
                 outputs = model([img_tensor])[0]
             if DEVICE == "cuda":
                 torch.cuda.synchronize()
             per_image_times.append(time.perf_counter() - t0)
-            # ──────────────────────────────────────────────────────────────────────────
 
             boxes  = outputs["boxes"].cpu()
             scores = outputs["scores"].cpu()

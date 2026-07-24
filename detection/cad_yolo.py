@@ -1,5 +1,3 @@
-# run_yolo_inference.py
-
 import os
 import re
 import json
@@ -14,6 +12,8 @@ from ultralytics import YOLO
 import conf
 import paths
 from social_cad_datahelper import SocialCADDataHelper
+import cv2
+from pathlib import Path
 
 # ──────────────────────────────────────────────
 # Configuration
@@ -136,13 +136,6 @@ def evaluate(df_dets: pd.DataFrame, datahelper, iou_thresh: float = IOU_EVAL_THR
 # ──────────────────────────────────────────────
 # Main
 # ──────────────────────────────────────────────
-import cv2
-from pathlib import Path
-
-import cv2
-from pathlib import Path
-
-
 def visualize_predictions(
         df_dets: pd.DataFrame,
         datahelper,
@@ -178,13 +171,11 @@ def visualize_predictions(
             if frame_path is None:
                 continue
 
-            # Load image
             img = cv2.imread(frame_path)
             if img is None:
                 continue
             h, w = img.shape[:2]
 
-            # Draw ground truth boxes (green)
             if draw_gt:
                 gt_boxes = seq_gt[seq_gt["frame"] == frame_id]
                 for _, gt in gt_boxes.iterrows():
@@ -194,7 +185,6 @@ def visualize_predictions(
                     y2 = int(gt.y2 * h / 100)
                     cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
 
-            # Draw predictions (red, with confidence)
             frame_dets = seq_det[seq_det["frame"] == frame_id]
             for _, det in frame_dets.iterrows():
                 x1 = int(det.x1 * w / 100)
@@ -208,7 +198,6 @@ def visualize_predictions(
                 cv2.putText(img, label, (x1, y1 - 5),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
 
-            # Save
             out_name = f"seq{seq_id:02d}_frame{frame_id:04d}.jpg"
             out_path = vis_dir / out_name
             cv2.imwrite(str(out_path), img)
@@ -301,16 +290,14 @@ def main():
 
     metrics = evaluate(df, datahelper)
 
-    # Add visualization
     vis_output = os.path.join(paths.DETECTION_RESULTS_DIR, f"visualizations_yolo_{INCLUDE_SPLITS}")
     visualize_predictions(
         df_dets=df,
         datahelper=datahelper,
         output_dir=vis_output,
-        max_images_per_seq=40,  # adjust as needed
-        draw_gt=True,  # set False to hide ground truth boxes
+        max_images_per_seq=40,
+        draw_gt=True,
     )
-    # ── Timing stats ──
     total_time = sum(per_image_times)
     mean_time = total_time / len(per_image_times)
     min_time = min(per_image_times)
@@ -327,7 +314,6 @@ def main():
     print(f"  Max/image  : {max_time  * 1000:.2f} ms")
     print(f"  FPS        : {fps:.2f}")
 
-    # ── JSON export ──
     json_path = os.path.join(paths.DETECTION_RESULTS_DIR, OUTPUT_JSON)
     report = {
         "configuration": {
