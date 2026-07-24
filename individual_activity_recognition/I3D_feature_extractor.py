@@ -17,22 +17,22 @@ class I3DFeatureExtractor(nn.Module):
         # for i, b in enumerate(self.backbone.blocks):
         #     print(i, b)
         # Buffers for captured activations
-        self.feat_4f = None
-        self.feat_5c = None
+        self.feat_res4 = None
+        self.feat_res5 = None
 
         self._register_hooks()
 
     def _register_hooks(self):
-        """Attach forward hooks to capture Mixed‑4f and Mixed‑5c."""
-        def hook_4f(_, __, output):
+        """Attach forward hooks to capture Res4 and Res5."""
+        def hook_res4(_, __, output):
             # output: (B, C, T, H, W)
-            self.feat_4f = output
+            self.feat_res4 = output
 
-        def hook_5c(_, __, output):
-            self.feat_5c = output
+        def hook_res5(_, __, output):
+            self.feat_res5 = output
 
-        self.backbone.blocks[4].register_forward_hook(hook_4f)  # Mixed‑4f
-        self.backbone.blocks[5].register_forward_hook(hook_5c)  # Mixed‑5c
+        self.backbone.blocks[4].register_forward_hook(hook_res4)
+        self.backbone.blocks[5].register_forward_hook(hook_res5)
 
     def forward(self, x):
         """
@@ -46,14 +46,13 @@ class I3DFeatureExtractor(nn.Module):
         """
         _ = self.backbone(x)
 
-        # Mixed‑4f should now be populated
-        B, C4, T4, H4, W4 = self.feat_4f.shape
-        print(self.feat_4f.shape)
-        print(self.feat_5c.shape)
+        B, C4, T4, H4, W4 = self.feat_res4.shape
+        print(self.feat_res4.shape)
+        print(self.feat_res5.shape)
         center = T4 // 2
         print(center)
         print(T4)
 
-        fine_center_frame = self.feat_4f[:, :, center, :, :]  # (B, C4, H4, W4)
+        fine_center_frame = self.feat_res4[:, :, center, :, :]  # (B, C4, H4, W4)
 
-        return fine_center_frame, self.feat_5c, center
+        return fine_center_frame, self.feat_res5, center

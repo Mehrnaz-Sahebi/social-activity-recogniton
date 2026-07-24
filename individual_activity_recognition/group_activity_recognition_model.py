@@ -1,4 +1,3 @@
-
 import torch.nn as nn
 import torch
 import conf
@@ -51,16 +50,16 @@ class GroupActivityRecognitionModel(nn.Module):
 
     def forward(self, x, boxes, group_ids=None):
         # extract i3d features from the clip
-        f4, c5, center = self.i3d_feature_extractor(x)
+        res4, res5, center = self.i3d_feature_extractor(x)
 
         # do self attention and rio align to get representations for each person
-        batch_indices, person_feats = self.person_extract(f4, boxes)
+        batch_indices, person_feats = self.person_extract(res4, boxes)
         # normalize person representations
         person_feats = self.person_fuse_norm(person_feats)
         # updating each person representation with gat
         if self.use_gat:
             person_feats = self.group_gat(person_feats, batch_indices)
-        # max pooling all the representations in a clip
+        # mean pooling all the representations in a clip
         pooled_person_feats = torch.zeros(x.size(0), person_feats.size(1), device=person_feats.device)
         for b in range(x.size(0)):
             mask = batch_indices == b
@@ -68,8 +67,8 @@ class GroupActivityRecognitionModel(nn.Module):
                 pooled_person_feats[b] = person_feats[mask].mean(dim=0)
 
 
-        # change the dimensions of c5 to match person representations
-        g = c5.mean(dim=[2, 3, 4])  # [B,2048]
+        # change the dimensions of res5 to match person representations
+        g = res5.mean(dim=[2, 3, 4])  # [B,2048]
         global_ctx = self.context_proj(g)  # [B,1024]
 
         # add pooled person features to global context of the clip

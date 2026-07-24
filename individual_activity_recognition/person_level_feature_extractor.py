@@ -51,16 +51,16 @@ class PersonFeatureExtractor(nn.Module):
         self.token_attn = nn.Linear(feat4_dim, 1)
 
 
-    def forward(self, f4, boxes):
+    def forward(self, res4, boxes):
         """
         Args:
-            f4: [B, 1024, H, W]  feature map from Mixed_4f (I3D)
-            c5: [B, 2048, T, H', W']  global 3D features
+            res4: [B, 1024, 14, 14]  feature map from res4 (I3D)
+            res5: [B, 2048, 8, 7, 7]  global 3D features
             boxes: list of [Ni, 4] tensors, one per image (xyxy coords)
         Returns:
             [TotalPersons, 1024] tensor of per-person fused features
         """
-        B, _, Hf, Wf = f4.shape
+        B, _, Hf, Wf = res4.shape
         img_h, img_w = 100, 100
         spatial_scale = Wf / img_w
 
@@ -77,13 +77,13 @@ class PersonFeatureExtractor(nn.Module):
             roi_list.append(torch.cat([batch_col, per_img_boxes], dim=1))
 
         if not roi_list:
-            return torch.empty(0, self.feat4_dim, device=f4.device)
+            return torch.empty(0, self.feat4_dim, device=res4.device)
 
         rois = torch.cat(roi_list, dim=0) # [N_total, 5]
 
         # ROI Align
         roi_feats = roi_align(
-            f4,
+            res4,
             rois,
             output_size=(self.roi_size, self.roi_size),
             spatial_scale=spatial_scale,
