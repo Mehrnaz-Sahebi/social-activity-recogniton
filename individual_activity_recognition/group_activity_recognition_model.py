@@ -48,7 +48,7 @@ class GroupActivityRecognitionModel(nn.Module):
         self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
 
 
-    def forward(self, x, boxes, group_ids=None):
+    def forward(self, x, boxes, group_box_mask=None):
         # extract i3d features from the clip
         res4, res5, center = self.i3d_feature_extractor(x)
 
@@ -63,6 +63,8 @@ class GroupActivityRecognitionModel(nn.Module):
         pooled_person_feats = torch.zeros(x.size(0), person_feats.size(1), device=person_feats.device)
         for b in range(x.size(0)):
             mask = batch_indices == b
+            if group_box_mask is not None:
+                mask = mask & group_box_mask
             if mask.any():
                 pooled_person_feats[b] = person_feats[mask].mean(dim=0)
 

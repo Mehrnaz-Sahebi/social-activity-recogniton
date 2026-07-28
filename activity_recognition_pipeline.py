@@ -414,7 +414,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
 
 
 
-def run_eval(loader, split_name, epoch_label):
+def run_eval(loader, split_name, epoch_label, group_conf_threshold=0.15):
     model.eval()
     person_correct = person_total = 0
     person_loss_sum = 0.0
@@ -436,6 +436,10 @@ def run_eval(loader, split_name, epoch_label):
             boxes = [b.to(device) for b in batch["batch_boxes_list"]]
             person_labels = torch.cat([a.to(device) for a in batch["batch_actions_list"]], 0) - 1
             det_scores = torch.cat([s.to(device) for s in batch["batch_scores_list"]], 0)
+            if conf.BOUNDING_BOXES == "detected" and conf.DATASET == "volleyball":
+                group_box_mask = det_scores >= group_conf_threshold  # shape: [total_boxes_in_batch]
+            else:
+                group_box_mask = None
             group_labels_list = []
             for g in batch["batch_group_activities_list"]:
                 # Filter out invalid placeholder labels (like <= 0 before shift, or <= -1)
@@ -454,8 +458,7 @@ def run_eval(loader, split_name, epoch_label):
             group_ids = torch.cat([g.to(device) for g in batch["batch_group_ids_list"]],
                                   0) if conf.DATASET == "CAD" else None
 
-            # Get raw predictions
-            person_logits, group_logits = model(frames, boxes, group_ids=group_ids)
+            person_logits, group_logits = model(frames, boxes, group_ids=group_ids, group_box_mask=group_box_mask)
 
             if device.type == "cuda":
                 torch.cuda.synchronize()
