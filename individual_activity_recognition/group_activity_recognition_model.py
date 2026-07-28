@@ -48,7 +48,7 @@ class GroupActivityRecognitionModel(nn.Module):
         self.group_clf = GroupClassifier(num_classes=num_group_classes, input_dim=feat4_dim)
 
 
-    def forward(self, x, boxes, group_box_mask=None):
+    def forward(self, x, boxes, group_ids=None, group_box_mask=None):
         # extract i3d features from the clip
         res4, res5, center = self.i3d_feature_extractor(x)
 
