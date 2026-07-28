@@ -245,7 +245,7 @@ img = visualize_prediction(
     model=model,
     dataset=dataset,
     sequence=35,
-    frame=36750,
+    frame=36805,
     device=device,
     save_path="volleyball_vis.png"
 )
