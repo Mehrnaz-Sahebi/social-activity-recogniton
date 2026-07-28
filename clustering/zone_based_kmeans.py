@@ -157,7 +157,7 @@ def zone_based_kmeans(frame_df, fallback_zones=2, max_k=4):
         k_zone, _ = choose_kmeans_k_silhouette(zone_data, max_k=max_k)
         chosen_ks.append(k_zone)
 
-        points = zone_data[["cx", "cy"]].values
+        points = zone_data[["cx", "foot_y"]].values
 
         km = KMeans(n_clusters=k_zone, random_state=42, n_init=10)
         zone_labels = km.fit_predict(points)

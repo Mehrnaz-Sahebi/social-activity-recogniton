@@ -57,7 +57,7 @@ def zone_based_dbscan(frame_df, ratio=1.2, fallback_zones=2):
             continue
 
         eps = max(zone_data["width"].mean() * ratio, 1e-3)
-        clustering = DBSCAN(eps=eps, min_samples=1).fit(zone_data[["cx", "cy"]].values)
+        clustering = DBSCAN(eps=eps, min_samples=1).fit(zone_data[["cx", "foot_y"]].values)
         valid_labels[zone_mask.values] = clustering.labels_ + label_offset
         label_offset = valid_labels.max() + 1 if valid_labels.max() != -1 else label_offset
 
