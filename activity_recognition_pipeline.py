@@ -357,11 +357,13 @@ def summarize_sample_times(sample_times):
 
 
 def _compute_map(det_records, fn_gt_labels, num_classes):
+    # set counts to zero for each class
     gt_count = {c: 0 for c in range(0, num_classes)}
-    print( gt_count)
     for r in det_records:
+        # if a box is not fp and gt is not none, counts it as a gt
         if not r["is_fp_box"] and r["gt_class"] is not None:
             gt_count[r["gt_class"]] = gt_count.get(r["gt_class"], 0) + 1
+    # magic happens here lol. so it adds the number of fns of each class to the number of tps of that class
     for lbl in fn_gt_labels:
         gt_count[lbl] = gt_count.get(lbl, 0) + 1
 
@@ -371,7 +373,7 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
         print(f"class count for class {c}: {total_gt}")
         if total_gt == 0:
             continue
-
+        # for each class it sorts all the predictions based on det score
         class_dets = [r for r in det_records if r["pred_class"] == c]
         class_dets.sort(key=lambda r: r["score"], reverse=True)
 
@@ -379,8 +381,11 @@ def _compute_map(det_records, fn_gt_labels, num_classes):
         precisions, recalls = [], []
 
         for r in class_dets:
+            # for every prediction in the sorted list if it is not fp and the prediction is correct then it is a whole tp
             if not r["is_fp_box"] and r["gt_class"] == c:
                 tp_cum += 1
+            # if not it is a fp. meaning if the predicted is 5 and the original is 2 then it is a fp for 5. and if it is predicted 2 but it was a fp box from the first.
+            # also both can be wrong ig
             else:
                 fp_cum += 1
             precisions.append(tp_cum / (tp_cum + fp_cum))
@@ -499,21 +504,23 @@ def run_eval(loader, split_name, epoch_label):
             all_group_preds.append(group_preds.cpu().numpy())
             all_group_labels.append(group_labels.cpu().numpy())
 
-            # ── mAP bookkeeping (detected BBs only) ──────────────────
+            # ── mAP bookkeeping (detected BBs only)
             if conf.BOUNDING_BOXES == "detected":
                 preds_np = person_preds.cpu().numpy()
                 gt_np = person_labels.cpu().numpy()
-                scores_np = det_scores.cpu().numpy()  # ADD
+                scores_np = det_scores.cpu().numpy()
 
                 for i in range(len(preds_np)):
+                    # if the label is less than zero then it is fp
                     is_fp_box = (gt_np[i] < 0)
                     det_records.append({
                         "pred_class": int(preds_np[i]),
+                        # puts gt_class to None if it is a fp box
                         "gt_class": int(gt_np[i]) if not is_fp_box else None,
                         "is_fp_box": is_fp_box,
-                        "score": float(scores_np[i]),  # ADD
+                        "score": float(scores_np[i]),
                     })
-
+                # add all the gt action labels for fn boxes to a list
                 for ann in batch["annotations"]:
                     if "fn_action_labels" in ann:
                         fn_gt_labels.extend([int(l) - 1 for l in ann["fn_action_labels"]])
