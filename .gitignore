@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtual environments
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+
+# Generated training and detection artifacts
+runs/
+detection_results/
+logs/
+checkpoints/
+
+# Model training outputs
+*.pth
+*.ckpt
+
+# Experiment datasets and generated annotation files
+social_CAD/
+data/
+volleyball_annotations/
+volleyball_annotations_with_detection.csv
+social_cad_annotations_with_detection.csv
+
+# OS and temporary files
+.DS_Store
+*.tmp
+*.log
+
+.junie/
